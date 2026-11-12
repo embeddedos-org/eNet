@@ -9,6 +9,10 @@ Checks (stdlib only):
      resolve to `<page>.md` next to the linking file. Absolute URLs
      (http/https/mailto/...) and pure #anchors are skipped.
 
+Lines inside fenced code blocks (``` or ~~~) are not markdown: a shell
+comment such as `# install` is not an H1, and `[x](y)` in a code sample is
+not a link, so both checks skip them.
+
 Exits non-zero with clear messages when anything fails.
 """
 
@@ -22,6 +26,7 @@ H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 def doc_files():
@@ -38,11 +43,36 @@ def doc_files():
     return found
 
 
+def markdown_lines(lines):
+    """Yield (line number, line) for lines outside fenced code blocks.
+
+    Follows CommonMark: a fence is 3+ backticks or tildes indented at most
+    three spaces; it is closed by a fence of the same character that is at
+    least as long and has nothing after it. An unclosed fence runs to the end
+    of the file.
+    """
+    fence = None
+    for n, line in enumerate(lines, 1):
+        match = FENCE_RE.match(line)
+        if fence is None:
+            if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+                fence = match.group(1)
+                continue
+            yield n, line
+        elif (
+            match
+            and match.group(1)[0] == fence[0]
+            and len(match.group(1)) >= len(fence)
+            and not match.group(2).strip()
+        ):
+            fence = None
+
+
 def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    h1s = [n + 1 for n, line in enumerate(lines) if line.startswith("# ")]
+    h1s = [n for n, line in markdown_lines(lines) if line.startswith("# ")]
     if rel in H1_EXEMPT:
         return errors
     if len(h1s) != 1:
@@ -58,7 +88,7 @@ def check_links(path, rel):
     base = os.path.dirname(path)
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    for n, line in enumerate(lines, 1):
+    for n, line in markdown_lines(lines):
         for match in LINK_RE.finditer(line):
             target = match.group(1).strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
