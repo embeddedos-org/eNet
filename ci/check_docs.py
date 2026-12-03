@@ -22,6 +22,7 @@ H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 
 
 def doc_files():
@@ -38,11 +39,27 @@ def doc_files():
     return found
 
 
+def _outside_fences(lines):
+    """Yield (line_number_1based, line) for lines not inside fenced code blocks."""
+    fence = None  # the fence marker (``` or ~~~) when inside a block
+    for n, line in enumerate(lines, 1):
+        m = FENCE_RE.match(line)
+        if m:
+            if fence is None:
+                fence = m.group(1)[0]  # remember whether ` or ~
+                continue
+            elif line.rstrip().startswith(fence):
+                fence = None
+                continue
+        if fence is None:
+            yield n, line
+
+
 def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    h1s = [n + 1 for n, line in enumerate(lines) if line.startswith("# ")]
+    h1s = [n for n, line in _outside_fences(lines) if line.startswith("# ")]
     if rel in H1_EXEMPT:
         return errors
     if len(h1s) != 1:
@@ -58,7 +75,7 @@ def check_links(path, rel):
     base = os.path.dirname(path)
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    for n, line in enumerate(lines, 1):
+    for n, line in _outside_fences(lines):
         for match in LINK_RE.finditer(line):
             target = match.group(1).strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
