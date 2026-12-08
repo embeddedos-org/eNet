@@ -6,7 +6,8 @@ Checks (stdlib only):
      docs/wiki/_Sidebar.md is exempt (it is a link list, not a document).
   2. Every relative link in every doc resolves to an existing file in the
      repo. GitHub-wiki-style extensionless links (e.g. `[Home](Home)`)
-     resolve to `<page>.md` next to the linking file. Absolute URLs
+     resolve to `<page>.md` next to the linking file. Links that start
+     with "/" resolve from the repository root, as on GitHub. Absolute URLs
      (http/https/mailto/...) and pure #anchors are skipped.
 
 Exits non-zero with clear messages when anything fails.
@@ -83,7 +84,13 @@ def check_links(path, rel):
             target = target.split("#", 1)[0]  # strip anchor fragment
             if not target:
                 continue
-            candidate = os.path.normpath(os.path.join(base, target))
+            if target.startswith("/"):
+                # Root-relative: GitHub resolves it from the repository root.
+                candidate = os.path.normpath(
+                    os.path.join(REPO_ROOT, target.lstrip("/"))
+                )
+            else:
+                candidate = os.path.normpath(os.path.join(base, target))
             resolved = candidate if os.path.isfile(candidate) else None
             if resolved is None and not os.path.splitext(candidate)[1]:
                 # GitHub-wiki convention: extensionless page links mean <page>.md

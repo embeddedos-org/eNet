@@ -8,20 +8,27 @@ Networking subsystem placeholder for the EmbeddedOS platform (link technologies,
 - `docs/` — design notes, plans, audits and studies (protocol hardening, bridge evaluations, home-systems and eHub-Pro work). `docs/wiki/` is the wiki mirror (see Contributions).
 - `llms.txt` (docs index for LLM tools) and `llms-full.txt` (hand-maintained concatenation of the source docs it lists; update it in the same commit as a source doc).
 - `ci/check_docs.py` — the docs check that CI runs (see below).
+- `ci/test_check_docs.py` — standard-library unit tests for the docs check (see below).
 - `.github/workflows/ci.yml` (docs check on pushes and pull requests to `master`), `.github/workflows/linked-issue.yml` (org linked-issue policy on pull requests) and `.github/PULL_REQUEST_TEMPLATE.md`.
 - `LICENSE` — MIT.
 - `.gitignore` — build/dist/object/lib/Python/venv/OS ignores.
-- No root `CONTRIBUTING.md`, no `SECURITY.md`, no build/dependency manifest (`package.json`, `pyproject.toml`, `CMakeLists.txt`, `Makefile`, `pom.xml`, `Cargo.toml`, `go.mod`), no source code, no tests directory. Re-check with `git ls-files` before relying on this list.
+- No root `CONTRIBUTING.md`, no `SECURITY.md`, no build/dependency manifest (`package.json`, `pyproject.toml`, `CMakeLists.txt`, `Makefile`, `pom.xml`, `Cargo.toml`, `go.mod`), no source code, no tests directory (the only tests are the docs check's unit tests in `ci/`). Re-check with `git ls-files` before relying on this list.
 
 ## Build / Test / Lint
 
-There is no build and there are no tests. The one command is the docs check that CI runs (`.github/workflows/ci.yml`, job "Docs check"):
+There is no build. The one command CI runs is the docs check (`.github/workflows/ci.yml`, job "Docs check"):
 
 ```sh
 python3 ci/check_docs.py
 ```
 
-It needs only the Python standard library. It checks that every Markdown file under `docs/` and the root `README.md` has exactly one H1 (`docs/wiki/_Sidebar.md` is exempt) and that every relative link in them resolves. It does not check this file or `llms*.txt`. Do not invent other commands (no `make`, `cmake`, `npm`, `pytest`, etc.). Work on eNet behavior happens in `eos/net/` until the split condition (README "When code moves here") is met.
+It needs only the Python standard library. It checks that every Markdown file under `docs/` and the root `README.md` has exactly one H1 (`docs/wiki/_Sidebar.md` is exempt) and that every relative link in them resolves (a link that starts with `/` resolves from the repository root, as on GitHub). It does not check this file or `llms*.txt`. The docs check has unit tests, which CI does not run; run them after changing `ci/check_docs.py`:
+
+```sh
+python3 -m unittest discover -s ci -p 'test_*.py'
+```
+
+They also need only the standard library. Do not invent other commands (no `make`, `cmake`, `npm`, `pytest`, etc.). Work on eNet behavior happens in `eos/net/` until the split condition (README "When code moves here") is met.
 
 ## Contributions
 
