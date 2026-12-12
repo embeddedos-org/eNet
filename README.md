@@ -1,88 +1,159 @@
 # eNet
 
-Networking subsystem for the EmbeddedOS platform — link technologies, protocols, and discovery.
+Networking component of the EmbeddedOS (EoS) platform: link technologies,
+network protocols, and device discovery. This repository holds eNet's design
+record. The networking code lives in [`eos`](https://github.com/embeddedos-org/eos)
+under `net/`.
 
-**Status: Implemented — in [`eos`](https://github.com/embeddedos-org/eos), at
-`net/`.** Not here.
+## Status
 
-Under §28 of the master design, *Implemented* means "feature exists and is
-usable", evidenced by code and functional tests. eNet meets that: 26 public
-functions in `net/include/eos/net.h`, a POSIX backend in `net/src/net_posix.c`,
-and `test_net` passing in the eos suite. What it does not have is a separate
-repository containing any of it, and that is deliberate.
+**Planned, with a partial implementation in `eos/net/`. This repository contains
+no networking code.**
 
-This repository exists so the component has an issue tracker and a place to
-record decisions. It is deliberately not a mirror: duplicating the sources here
-would give the platform two copies to keep in step.
+What exists today in `eos/net/` (see `net/include/eos/net.h` and `net/src/` in
+`eos`):
 
-The v2.0 master design is direct about why:
+- A socket API (`eos_net_*`: init, socket, connect, bind, listen, accept,
+  send/recv, sendto/recvfrom, close, resolve). On host (POSIX) builds it maps to
+  POSIX sockets (`net/src/net_posix.c`).
+- An MQTT 3.1.1 packet codec (`net/src/mqtt_codec.c`, QoS 0/1) and an
+  `eos_mqtt_*` client in which connect/disconnect are wired up; publish,
+  subscribe, unsubscribe and the receive loop still return `-1`.
+- HTTP (`eos_http_*`) and mDNS (`eos_mdns_*`) functions are declared but are
+  stubs that return `-1`.
+- On bare-metal targets there is no IP stack: the socket functions are stubs and
+  `eos_net_connect()` returns `-1`.
+  [ADR-014](https://github.com/embeddedos-org/eos/blob/master/docs/adr/ADR-014-tcpip-via-lwip.md)
+  proposes lwIP for the Nano and Edge profiles (ADR status: Proposed).
 
-> §10: **Repositories should not be the dependency API.**
+The eos status page,
+[`docs/process/STATUS.md`](https://github.com/embeddedos-org/eos/blob/master/docs/process/STATUS.md),
+lists Networking (eNet) as **Planned**. eNet is not production-ready.
 
-> §21.1: Do not create a separate repository merely to create a branded name. A
-> subsystem earns a separate repository when it has a stable interface,
-> independent release lifecycle, clear maintainers and multiple consumers.
+## What eNet covers (scope)
 
-Depend on eNet through a **component manifest**, not through this repository.
-See `manifests/enet-wifi.yml` in
-[embeddedos-stack](https://github.com/embeddedos-org/embeddedos-stack) for a
-worked example.
-
-The cost of getting this wrong is visible elsewhere in the platform. There are
-two independent Ed25519 implementations (eos and eBoot) and two OTA
-implementations (eos and eos-health), and each pair has drifted: the same
-low-order-key bypass exists in both Ed25519 copies, and eos-health's OTA calls a
-verification function that is defined nowhere. Splitting code across
-repositories before there is a component model is how that happens.
-
-## When this repository would earn code
-
-All four of §21.1's conditions, not one:
-
-- a stable interface — `eos/net.h` is at 0.x and still moving
-- an independent release lifecycle — eNet currently ships when eos ships
-- clear maintainers distinct from the eos maintainers
-- multiple consumers depending on it *as a component*, which needs the component
-  manifest to exist first
-
-Until then the honest arrangement is code in one place and a manifest that
-points at it.
-
-## What eNet owns
+The intended scope of the component. Most of it is planned, not built:
 
 - Link technologies: Ethernet, Wi-Fi, BLE, Thread, Zigbee, CAN/CAN-FD
 - Network protocols: TCP/IP, UDP, DHCP, DNS, MQTT, CoAP, HTTP, WebSocket
 - Security integration through eSec/TLS
 - Device discovery and network configuration
 
-Today `eos/net/` is the EoS-facing API with a POSIX socket backend for host
-builds. There is no IP stack for bare-metal targets — `eos_net_connect()`
-returns `-1` there. ADR-014 selects lwIP for the Nano and Edge profiles.
+## Where it fits in EoS
 
-## Where the code is now
+eNet sits in the Services group (layer L5) of the EoS repository architecture.
+It is a networking boundary document: the code stays in `eos/net`, there is no
+duplicate implementation here, and code would be extracted only once eNet has its
+own release lifecycle.
 
-| | |
-|---|---|
-| Implementation | [`eos`](https://github.com/embeddedos-org/eos) → `net/` |
-| Maturity | [`eos/STATUS.md`](https://github.com/embeddedos-org/eos/blob/master/STATUS.md) |
-| Decision of record | [ADR-014 — TCP/IP via lwIP](https://github.com/embeddedos-org/eos/blob/master/docs/adr/ADR-014-tcpip-via-lwip.md) |
+To depend on eNet, use a component manifest rather than this repository. See
+`manifests/enet-wifi.yml` in
+[embeddedos-stack](https://github.com/embeddedos-org/embeddedos-stack) for a
+worked example.
 
-## When code moves here
+### When code moves here
 
-The architecture document sets one condition, and it has not been met:
+Only when eNet has all of the following, not just one:
 
-> eNet should initially remain a subsystem of EoS unless it needs a release cycle independent of the OS. A separate repository is justified only when it becomes reusable across multiple runtimes. — §12
+- a stable interface (`eos/net.h` is at 0.x and still changing)
+- a release lifecycle independent of `eos` (today eNet ships when eos ships)
+- clear maintainers distinct from the eos maintainers
+- multiple consumers depending on it as a component
 
-Until then, work on eNet happens in `eos`. Opening the split earlier would
-cost a release cycle, a CI pipeline and a versioning story for a component
-whose interface is still changing.
+Until then, work on networking code happens in `eos`.
 
-## Reference
+## What is in this repository
 
-- Architecture & Ecosystem Design Document — §12 (Platform / Core)
-- [Repository taxonomy](https://github.com/embeddedos-org/eos) — §22
-- [Organization model](https://github.com/embeddedos-org/.github) — §23
+Design notes, requirements, evaluations and studies, all under `docs/`:
+
+**Protocol hardening and audits**
+
+- [DNS resolver hardening](docs/dns-hardening.md): requirements and test
+  vectors for the DNS resolver in `eos/net`
+- [MQTT broker hardening](docs/mqtt-broker-hardening.md): requirements and
+  test vectors for any EoS component that accepts MQTT connections
+- [BLE commissioning-bearer audit](docs/ble-commissioning-audit.md): audit of
+  the eos BLE stack and the decision that followed
+
+**Device bridges (MCP)**
+
+- [Device bridges: the hardware-bridge lane](docs/device-bridges.md)
+- [MCP bridge evaluation: mcp2mqtt, mcp2tcp, modbus-mcp](docs/mcp-bridge-evaluation.md)
+- [MCP bridge trial plan](docs/mcp-bridge-trial-plan.md)
+
+**Radio and fieldbus studies**
+
+- [LoRaWAN study](docs/lorawan-study.md)
+- [Matter / Thread landscape note](docs/matter-thread-note.md)
+- [Sub-GHz three-way plan](docs/subghz-three-way-plan.md)
+- [Deterministic comms: TSN + EtherCAT](docs/tsn-ethercat-lane.md)
+
+**Home systems and the eHub-Pro hub**
+
+- [Home-systems plan](docs/home-systems-plan.md)
+- [eHub-Pro use-case specification](docs/ehub-pro-spec.md)
+- [eHub-Pro hub-radio bring-up contract](docs/ehub-pro-c6-radio-bringup.md)
+- [eHub-Pro voice split scoping](docs/ehub-pro-voice-split.md)
+- [eHub-Pro agent surface](docs/ehub-pro-agent-surface.md)
+- [eHub-Pro Matter Closure device type evaluation](docs/ehub-pro-closure-eval.md)
+- [eHub-Pro child devices and camera night-vision evaluation](docs/ehub-pro-child-nightvision-eval.md)
+
+**EV charging**
+
+- [OCPP target decision](docs/ocpp-target-decision.md)
+- [EV8 AFIR decision and EV3 charger-side gap map](docs/ev8-afir-decision-ev3-gapmap.md)
+
+These are design documents. Unless a note says otherwise, the protocols and
+devices they describe are not implemented.
+
+## Build and test
+
+There is no build. The only check is the docs check that CI runs
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). It uses only the
+Python standard library:
+
+```sh
+# Every doc under docs/ and this README has one H1 (docs/wiki/_Sidebar.md is
+# exempt); every relative link resolves
+python3 ci/check_docs.py
+
+# Unit tests for the docs check (CI does not run these)
+python3 -m unittest discover -s ci -p 'test_*.py'
+```
+
+## Repository layout
+
+```
+docs/               design notes, requirements, evaluations, studies
+docs/wiki/          wiki mirror (navigation only; repo files are authoritative)
+ci/                 docs check script and its unit tests
+llms.txt            docs index for LLM tools
+llms-full.txt       concatenation of the docs listed in llms.txt
+AGENTS.md           notes for coding agents working in this repo
+.github/            CI workflows and pull request template
+```
+
+## Documentation
+
+- Wiki mirror: [Home](docs/wiki/Home.md), [Getting Started](docs/wiki/Getting-Started.md),
+  [Development](docs/wiki/Development.md), [Security](docs/wiki/Security.md),
+  [FAQ](docs/wiki/FAQ.md)
+- Code: [`eos`](https://github.com/embeddedos-org/eos), `net/`
+- Decision of record:
+  [ADR-014 — TCP/IP via lwIP](https://github.com/embeddedos-org/eos/blob/master/docs/adr/ADR-014-tcpip-via-lwip.md)
+- Organization: [embeddedos-org/.github](https://github.com/embeddedos-org/.github)
+
+## Contributing
+
+There is no `CONTRIBUTING.md` in this repository. Changes to networking code go
+to `eos` (`net/`). Changes here are documentation: keep them scoped, run the docs
+check above before opening a pull request, and use the pull request template in
+[`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+
+Do not report suspected vulnerabilities in public issues. See
+[docs/wiki/Security.md](docs/wiki/Security.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. Copyright (c) 2024-2026 EmbeddedOS (EoS) Research Foundation. See
+[LICENSE](LICENSE).
