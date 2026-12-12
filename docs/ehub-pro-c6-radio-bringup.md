@@ -436,7 +436,7 @@ there, not re-read here)**
   time).
 - The hub module itself: part number, antenna, USB vs
   direct-UART/SPI wiring to the i.MX 8M Mini, power — all
-  TBD at module specification (eCAD).
+  TBD at module specification (ePhysicalAI-PCB-Hardware-Designs).
 
 ## 12. Must NOT be claimed (checklist, part of this contract)
 
@@ -448,7 +448,7 @@ OpenThread or otbr-agent version; a Matter controller
 implementation; a hub module part number; any "supports
 Matter/Thread" shipped language. The radio is contracted,
 not built. The next slice is the module specification
-(eCAD) + host daemon bring-up — not a claim that either
+(ePhysicalAI-PCB-Hardware-Designs) + host daemon bring-up — not a claim that either
 exists.
 
 — av_mando

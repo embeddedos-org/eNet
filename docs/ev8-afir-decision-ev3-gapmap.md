@@ -120,11 +120,11 @@ Today all three are absent (§0).
   which standards attach to *this* product (EV1 §6(e) is still open:
   IEC 62619 / UL 1973 / IEC 62477-1 / IEC 62933 / IEC 62368-1 attach
   per product, not to "ev-charging" as a blur).
-- **Gate to build:** a Specify-stage spec in eCAD-Hardware-Products
+- **Gate to build:** a Specify-stage spec in ePhysicalAI-PCB-Hardware-Designs
   naming rating, topology, metering, safe-state actuation, and the
   per-product standards list — consuming EV2's safe-state table.
   Until then, no power-stage claim of any kind.
-- **Home:** eCAD-Hardware-Products (hardware consequence in the BOM).
+- **Home:** ePhysicalAI-PCB-Hardware-Designs (hardware consequence in the BOM).
 
 ### 2.2 EVSE controller (the charge-point controller)
 
@@ -148,7 +148,7 @@ Today all three are absent (§0).
   so its upstream interface is written too; MCU/bearer decision
   recorded at Specify. Simulation first (EV5) before hardware.
 - **Home:** eNet (protocol surfaces) + eos (controller profile, if
-  EoS-hosted) + eCAD (board, at Specify).
+  EoS-hosted) + ePhysicalAI-PCB-Hardware-Designs (board, at Specify).
 
 ### 2.3 CSMS surface (charger ↔ management system)
 
