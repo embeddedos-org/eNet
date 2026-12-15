@@ -9,7 +9,7 @@ Networking subsystem placeholder for the EmbeddedOS platform (link technologies,
 - `llms.txt` (docs index for LLM tools) and `llms-full.txt` (hand-maintained concatenation of the source docs it lists; update it in the same commit as a source doc).
 - `ci/check_docs.py` — the docs check that CI runs (see below).
 - `ci/test_check_docs.py` — standard-library unit tests for the docs check (see below).
-- `.github/workflows/ci.yml` (docs check on pushes and pull requests to `master`), `.github/workflows/linked-issue.yml` (org linked-issue policy on pull requests) and `.github/PULL_REQUEST_TEMPLATE.md`.
+- `.github/workflows/ci.yml` (docs check on pushes to `master` and on pull requests to `master` once they have an approving review, plus the workflow guard on every push and pull request), `.github/workflows/pr-policy.yml` (org linked-issue policy on pull requests), `.github/CODEOWNERS` and `.github/PULL_REQUEST_TEMPLATE.md`.
 - `LICENSE` — MIT.
 - `.gitignore` — build/dist/object/lib/Python/venv/OS ignores.
 - No root `CONTRIBUTING.md`, no `SECURITY.md`, no build/dependency manifest (`package.json`, `pyproject.toml`, `CMakeLists.txt`, `Makefile`, `pom.xml`, `Cargo.toml`, `go.mod`), no source code, no tests directory (the only tests are the docs check's unit tests in `ci/`). Re-check with `git ls-files` before relying on this list.
@@ -34,6 +34,7 @@ They also need only the standard library. Do not invent other commands (no `make
 
 - No root contributing guide exists. Before proposing a change, read `README.md` (especially scope and "When code moves here"), keep changes scoped, and follow current automation/review requirements.
 - Wiki mirror (navigation layer only, not authoritative): `docs/wiki/` (copies of Home, Getting-Started, Development, Security, FAQ, _Sidebar).
+- Do not add GitHub Actions workflow files. This repository may only have the workflow files listed in governance/workflows.json in embeddedos-org/.github (ci.yml, pr-policy.yml, codeql.yml, scorecard.yml, scheduled.yml, release.yml, docs.yml). Add a job to one of those files; CI's workflow-guard job fails on any other file.
 
 ## Security
 

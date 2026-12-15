@@ -1,14 +1,65 @@
 name: CI
 
+# Every push and pull-request check for this repository: the docs check, plus
+# the workflow guard. governance/workflows.json in embeddedos-org/.github
+# limits this repository to a fixed set of workflow files; add a job to an
+# existing file instead of adding a file.
+#
+# Pull requests get CI/CD only after review. On a pull request only the
+# workflow guard runs until the pull request has an approving review from a
+# maintainer or a trusted review bot (reusable-approval-gate.yml in
+# embeddedos-org/.github); the approval itself (pull_request_review) then
+# starts the CI/CD jobs, and later pushes to an approved pull request run them
+# again. Push runs are not gated.
+#
+# The docs job keeps its events: push to master and pull requests into
+# master. The pull_request trigger no longer filters branches so that the
+# workflow guard runs on every pull request; the docs job checks the base
+# branch itself (github.event.pull_request.base.ref, because github.base_ref
+# is empty on pull_request_review). This file had no permissions block, so the
+# docs job still runs with the org default token.
 on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted]
+
+concurrency:
+  # A review that is not an approval starts a run whose jobs all skip; give it
+  # its own group so it never cancels a CI run that is in progress.
+  group: ci-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
+  # CI/CD gate: 'true' for every non-pull-request event, and for a pull
+  # request with an approving review (scripts/check_pr_approval.py in
+  # embeddedos-org/.github).
+  approval:
+    if: github.event_name != 'pull_request_review' || github.event.review.state == 'approved'
+    # The gate reads the pull request's reviews; a called workflow cannot
+    # have more permissions than its caller grants.
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@master
+
+  # Runs on every pull request, approved or not, and every push; not again
+  # for a review. Fails when .github/workflows/ holds a file that
+  # governance/workflows.json does not allow.
+  workflow-guard:
+    permissions:
+      contents: read
+    uses: embeddedos-org/.github/.github/workflows/reusable-workflow-guard.yml@master
+
   docs:
     name: Docs check
+    # Ran on pushes to master and pull requests into master.
+    needs: approval
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && (github.event_name == 'push' || github.event.pull_request.base.ref == 'master')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
