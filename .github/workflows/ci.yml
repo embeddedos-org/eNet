@@ -10,7 +10,9 @@ name: CI
 # maintainer or a trusted review bot (reusable-approval-gate.yml in
 # embeddedos-org/.github); the approval itself (pull_request_review) then
 # starts the CI/CD jobs, and later pushes to an approved pull request run them
-# again. Push runs are not gated.
+# again. Dismissing a blocking review also starts a run, because the gate
+# re-reads the pull request's reviews and the dismissal may have been the only
+# thing holding CI/CD back. Push runs are not gated.
 #
 # The docs job keeps its events: push to master and pull requests into
 # master. The pull_request trigger no longer filters branches so that the
@@ -24,7 +26,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   pull_request_review:
-    types: [submitted]
+    types: [submitted, dismissed]
   # Lets a maintainer start CI/CD by hand (gh workflow run ci.yml --ref <branch>).
   workflow_dispatch:
 
@@ -39,7 +41,10 @@ jobs:
   # request with an approving review (scripts/check_pr_approval.py in
   # embeddedos-org/.github).
   approval:
-    if: github.event_name != 'pull_request_review' || github.event.review.state == 'approved'
+    if: >-
+      github.event_name != 'pull_request_review'
+      || github.event.review.state == 'approved'
+      || github.event.action == 'dismissed'
     # The gate reads the pull request's reviews; a called workflow cannot
     # have more permissions than its caller grants.
     permissions:
@@ -61,7 +66,9 @@ jobs:
     needs: approval
     if: >-
       needs.approval.outputs.approved == 'true'
-      && (github.event_name == 'push' || github.event.pull_request.base.ref == 'master')
+      && (github.event_name == 'push'
+          || github.event_name == 'workflow_dispatch'
+          || github.event.pull_request.base.ref == 'master')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
