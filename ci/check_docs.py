@@ -42,16 +42,21 @@ def doc_files():
 
 def _outside_fences(lines):
     """Yield (line_number_1based, line) for lines not inside fenced code blocks."""
-    fence = None  # the fence marker (``` or ~~~) when inside a block
+    fence = None  # the full opening fence marker when inside a block
     for n, line in enumerate(lines, 1):
         m = FENCE_RE.match(line)
         if m:
             if fence is None:
-                fence = m.group(1)[0]  # remember whether ` or ~
+                fence = m.group(1)  # remember full marker, e.g. "````"
                 continue
-            elif line.rstrip().startswith(fence):
-                fence = None
-                continue
+            else:
+                stripped = line.rstrip()
+                # Closing fence: same character, at least as long, nothing else
+                if (stripped[0] == fence[0]
+                        and len(stripped) >= len(fence)
+                        and stripped == stripped[0] * len(stripped)):
+                    fence = None
+                    continue
         if fence is None:
             yield n, line
 
