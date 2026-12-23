@@ -17,14 +17,17 @@ ecosystems (Apple Home, Google Home, Alexa, SmartThings).
 |---|---|---|
 | Radio | 802.15.4 (Thread), Wi-Fi, Ethernet | Link technologies eNet claims; BLE is claimed, not shipped (see audit note below) |
 | Mesh | Thread 1.3/1.4 | Needs a Thread stack — OpenThread is the reference |
-| Commissioning | BLE (Matter commissioning) | Every Matter device commissions over BLE first |
+| Commissioning | BLE, or DNS-SD on the IP network | Thread devices and most Wi-Fi devices are commissioned over BLE; a device that is already on the IP network (Ethernet, for example) is found by DNS-SD and needs no BLE |
 | Application | Matter (application clusters, data model) | Needs the Matter SDK or a subset |
 | Security | PASE/CASE session establishment, DAC attestation | Ties directly to eSec (key management, attestation) |
 
 Key point: **Thread is not a Matter alternative — it is Matter's
 low-power transport.** A "Matter over Thread" device uses BLE to get
 commissioned, then operates over the Thread mesh. eNet cannot do Matter
-without both a BLE story and a Thread story.
+over Thread without both a BLE story and a Thread story. A Matter device
+on Ethernet needs neither, which makes it a possible first target while
+eos has no working BLE (prerequisite 1 below). That option is recorded
+here, not decided.
 
 ## Version pins (SH3, 2026-11-11)
 
@@ -56,8 +59,8 @@ without both a BLE story and a Thread story.
 
 ## What eNet's commissioning story would need
 
-1. **BLE commissioning bearer** — Matter commissioning happens over BLE
-   (GATT). Status, audited 2026-11-08 (SH1, `docs/ble-commissioning-audit.md`;
+1. **BLE commissioning bearer** — for Thread and Wi-Fi devices, Matter
+   commissioning happens over BLE (GATT). Status, audited 2026-11-08 (SH1, `docs/ble-commissioning-audit.md`;
    eNet #9 merged 2026-11-09): NOT MET. The BLE link layer lives in eos, not eNet, and eos has no working
    BLE link layer: `hal/include/eos/hal_extended.h:199-221` declares the BLE API
    with no GATT service/characteristic API, and the only implementation,
