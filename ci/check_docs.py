@@ -9,6 +9,8 @@ Checks (stdlib only):
      resolve to `<page>.md` next to the linking file. Links that start
      with "/" resolve from the repository root, as on GitHub. Absolute URLs
      (http/https/mailto/...) and pure #anchors are skipped.
+  3. Every fenced code block is closed. An open one would hide the rest of
+     the file from the other checks.
 
 Exits non-zero with clear messages when anything fails.
 """
@@ -71,6 +73,16 @@ def check_h1(path, rel):
     return errors
 
 
+def check_fences(path, rel):
+    """A code fence that is never closed hides the rest of the file."""
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    end = len(lines) + 1  # an added last line, visible only outside a fence
+    if any(n == end for n, _ in _outside_fences(lines + [""])):
+        return []
+    return ["%s: a code fence is opened but never closed" % rel]
+
+
 def check_links(path, rel):
     errors = []
     base = os.path.dirname(path)
@@ -114,6 +126,7 @@ def main():
     for path in files:
         rel = os.path.relpath(path, REPO_ROOT)
         errors.extend(check_h1(path, rel))
+        errors.extend(check_fences(path, rel))
         errors.extend(check_links(path, rel))
     if errors:
         print("FAIL: docs check found %d problem(s):" % len(errors))
