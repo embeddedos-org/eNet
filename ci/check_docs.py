@@ -9,6 +9,7 @@ Checks (stdlib only):
      resolve to `<page>.md` next to the linking file. Links that start
      with "/" resolve from the repository root, as on GitHub. Absolute URLs
      (http/https/mailto/...) and pure #anchors are skipped.
+  3. The README lists every design note directly under docs/.
 
 Exits non-zero with clear messages when anything fails.
 """
@@ -105,6 +106,17 @@ def check_links(path, rel):
     return errors
 
 
+def check_readme_index():
+    """Every design note directly under docs/ is linked from the README."""
+    with open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8") as fh:
+        linked = {m.group(1).split("#")[0] for m in LINK_RE.finditer(fh.read())}
+    return [
+        "README.md: docs/%s is not listed" % name
+        for name in sorted(os.listdir(os.path.join(REPO_ROOT, "docs")))
+        if name.endswith(".md") and "docs/" + name not in linked
+    ]
+
+
 def main():
     files = doc_files()
     if not files:
@@ -115,6 +127,7 @@ def main():
         rel = os.path.relpath(path, REPO_ROOT)
         errors.extend(check_h1(path, rel))
         errors.extend(check_links(path, rel))
+    errors.extend(check_readme_index())
     if errors:
         print("FAIL: docs check found %d problem(s):" % len(errors))
         for err in errors:
