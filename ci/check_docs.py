@@ -16,6 +16,7 @@ Exits non-zero with clear messages when anything fails.
 import os
 import re
 import sys
+from urllib.parse import unquote
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS_DIR = os.path.join(REPO_ROOT, "docs")
@@ -81,7 +82,8 @@ def check_links(path, rel):
             target = match.group(1).strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
                 continue
-            target = target.split("#", 1)[0]  # strip anchor fragment
+            # A link is a URL: drop the fragment and query, decode %20 and the like
+            target = unquote(re.split(r"[#?]", target, maxsplit=1)[0])
             if not target:
                 continue
             if target.startswith("/"):
