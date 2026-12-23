@@ -18,7 +18,7 @@ the date gate creates. This note ships no charging capability.
   only), 0 hits in eos. `15118` = 1 hit in eNet (same doc). There is
   still no OCPP code, no vehicle-link code, no EVSE controller, and
   no CSMS anywhere in the lane.
-- eBMS-100A datasheet (eCAD-Hardware-Products,
+- eBMS-100A datasheet (ePhysicalAI-PCB-Hardware-Designs,
   `eEnergy_CAD_Design/battery_products/product_datasheet.md`, blob
   `2b7b21ec`, 1,032 B, v1.0 2026-06-03, Design Phase) is unchanged:
   STM32G474 + LTC6813, 12–96 V, CAN FD / SMBus / RS-485 / BLE. It is

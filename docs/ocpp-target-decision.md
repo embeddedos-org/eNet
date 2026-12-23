@@ -5,7 +5,7 @@ step: ev-charging). Home repo: eNet (protocol track). Companion docs:
 `docs/home-systems-plan.md` (Matter/Thread home-systems track),
 `docs/ehub-pro-spec.md` (eHub-Pro Specify-stage spec). Hardware source
 of truth for the BMS: the eBMS-100A datasheet + BOM in
-eCAD-Hardware-Products (`eEnergy_CAD_Design/battery_products/`).
+ePhysicalAI-PCB-Hardware-Designs (`eEnergy_CAD_Design/battery_products/`).
 
 Seam served: Stage 6 (integrating/shipping) primarily, Stage 3
 (building) via the EV2 contract. A charger built to the wrong OCPP
@@ -55,7 +55,7 @@ datasheet ends up described as a charging stack. It is not one.
 
 ## 3. What exists today (honest inventory)
 
-- **eBMS-100A BMS package** (eCAD-Hardware-Products,
+- **eBMS-100A BMS package** (ePhysicalAI-PCB-Hardware-Designs,
   `eEnergy_CAD_Design/battery_products/`): product datasheet + BOM,
   STM32G474 + LTC6813 cell monitoring + active balancing, CAN FD
   (plus SMBus / RS-485 / BLE per the datasheet comms line). A

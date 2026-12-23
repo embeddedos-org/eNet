@@ -97,7 +97,7 @@ Points that matter for the hub, all from the same Device Library read:
 
 - **No cast device is a closure.** The eHub-Pro datasheet product
   family, read live for this slice
-  (`eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
+  (`ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
   v1.0, 2026-06-03), is eThermostat, eDoorbell, eCamera-Home, and
   eSpeaker-AI — no garage door, gate, roof window, blind, or shutter
   hardware. The backlog's Stage-1 note ("Closure implies gate/garage
@@ -190,7 +190,7 @@ Points that matter for the hub, all from the same Device Library read:
 | HA 2026.12.0 stable 2 Dec 2026; Matter closure devices as covers; cover dialog; camera night vision | Home Assistant release notes 2026.12, `home-assistant.io/blog/2026/12/02/release-202612` |
 | Matter cover device-class change (shutter → `shutter`; projector screen / unknown → none) | Same release notes, "Backward-incompatible changes" |
 | Closure 0x0230 / Panel 0x0231 / Controller 0x023E; mandatory clusters; Window Covering exclusion rev 1; two control levels; semantic-tag namespaces 0x44 / 0x45; optional Door Lock / On/Off Light composition | CSA Matter Device Library Specification v1.5.1, doc 23-27351, Board-accepted 2026-03-16, §8.5–§8.7 |
-| eHub-Pro cast has no closure hardware | eHub-Pro product datasheet, `eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05) |
+| eHub-Pro cast has no closure hardware | eHub-Pro product datasheet, `ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05) |
 | Matter 1.6.1 / Thread 1.4 target lock; spec §8 gap map; §8.1 cluster pins | eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §3, §8, §8.1) |
 | No CSA-ledger model lists the 1.5 closure type as of 3 Dec 2026 | **Third-party report, not first-party verified** (matterhome.io coverage of HA 2026.12) — used only to size the recommendation, not as a pin |
 | Tag values for "garage door" / "gate" in namespace 0x44 | **UNVERIFIED** — tag-value table lives in the Core Specification, not read in this slice |
