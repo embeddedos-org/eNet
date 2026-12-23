@@ -56,11 +56,30 @@ def _outside_fences(lines):
             yield n, line
 
 
+def _visible_lines(lines):
+    """_outside_fences() without HTML comments, which GitHub does not render."""
+    in_comment = False
+    for n, line in _outside_fences(lines):
+        shown = ""
+        while line:
+            if in_comment:
+                _, end, line = line.partition("-->")
+                in_comment = not end
+                continue
+            before, start, rest = line.partition("<!--")
+            if start and before.count("`") % 2:
+                # "<!--" quoted in inline code does not open a comment
+                shown, line = shown + before + start, rest
+                continue
+            shown, line, in_comment = shown + before, rest, bool(start)
+        yield n, shown
+
+
 def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    h1s = [n for n, line in _outside_fences(lines) if line.startswith("# ")]
+    h1s = [n for n, line in _visible_lines(lines) if line.startswith("# ")]
     if rel in H1_EXEMPT:
         return errors
     if len(h1s) != 1:
@@ -76,7 +95,7 @@ def check_links(path, rel):
     base = os.path.dirname(path)
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    for n, line in _outside_fences(lines):
+    for n, line in _visible_lines(lines):
         for match in LINK_RE.finditer(line):
             target = match.group(1).strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
