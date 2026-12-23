@@ -49,8 +49,11 @@ without both a BLE story and a Thread story.
 
 - **ESP32-H2** — 802.15.4 + BLE 5 (LE); Espressif's Thread/Zigbee vehicle.
   No Wi-Fi: a pure 15.4 end-device chip.
-- **ESP32-C5** — 802.15.4 + Wi-Fi 6 + BLE; the first Espressif chip that can
-  be a Thread end-device *and* a Wi-Fi Matter device in one SKU.
+- **ESP32-C6** — 802.15.4 + 2.4 GHz Wi-Fi 6 + BLE; can be a Thread
+  end-device *or* a Wi-Fi Matter device in one SKU. Selected as the
+  eHub-Pro hub radio ([ehub-pro-spec.md](ehub-pro-spec.md) §8.2).
+- **ESP32-C5** — the same three radios, with dual-band (2.4 and 5 GHz)
+  Wi-Fi 6.
 - **nRF54 series** (Nordic) — Thread + BLE + Matter SDK support is Nordic's
   home turf; relevant if eNet ever targets Nordic silicon.
 
