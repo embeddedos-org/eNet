@@ -87,7 +87,7 @@ is taken by this spec.
 | Z-Wave | 700 | datasheet fact |
 | BLE | 5.3 | datasheet fact; BLE commissioning bearer FIRST per plan §2 step 1 (see §5 caveat) |
 | Wi-Fi | 6 | datasheet fact |
-| MQTT | eos #199 client | dependency (eos#199) — cloud chain only, see §7 |
+| MQTT | eos MQTT client | dependency (eos#268, open) — cloud chain only, see §7 |
 
 No row in this table is `shipped` or `supported`. Every
 `target` row is a design target, not a stack that exists.
@@ -151,8 +151,8 @@ of any kind is made here.
 ## 7. Cloud chain + self-check chain (Verify-stage definition)
 
 Chain: eHub-Pro → peer devices (Thread mesh + Wi-Fi) →
-cloud messaging (MQTT via eos #199 — sequenced AFTER #199
-Slice 3; this spec does not assume MQTT exists) → user
+cloud messaging (MQTT via the eos client — sequenced AFTER
+slice 3, eos #268; this spec does not assume MQTT exists) → user
 visibility (hub app, eApps queue item) → hub-local analytics
 (v1; cloud analytics explicitly out of v1).
 
@@ -184,7 +184,7 @@ hardware/real piece does not.
 | Matter stack | Nothing shipped (home-systems plan §1; [matter-thread-note.md](matter-thread-note.md): "no stack, no port") | Full stack — Matter SDK or a subset; PASE/CASE via eSec; On/Off + LevelControl first (plan §2 step 5) | eos / eNet | OPEN — blocked on BLE prerequisite 1 + OpenThread port (see rows below) |
 | Thread stack | Nothing shipped (same sources) | OpenThread port; ESP32-H2 is the natural first target (802.15.4 + BLE 5, no Wi-Fi); BR-certification-only rule in force since Jan 1, 2026, so any border-router claim is a Thread 1.4 claim | eos / eNet | OPEN |
 | Matter application clusters (v1) | Pinned — see §8.1 | Doorbell/camera device types (UNKNOWN, see §8.1) | eNet | PARTIAL |
-| MQTT client | Codec core, slice 1 (`eos/net/src/mqtt_codec.c`, 14,106 B) + slice 2 connect/disconnect state machine (eos #212; handle table, DISCONNECTED → CONNECTING → CONNECTED → DISCONNECTING, fake-broker tests in `eos/tests/test_net.c`) | Slice 3 — publish / subscribe / loop + keep-alive (`eos/net/src/net.c`: `TODO(#199 slice 3)`; publish, subscribe, unsubscribe, loop still return -1). No open tracker: eos #199 closed 2026-10-30 after slice 2, although its design doc (`eos/docs/eos-mqtt-client-design.md` §7) says it closes when slice 3 lands. Until slice 3 lands nothing sends PINGREQ, so a broker drops an idle connection after 1.5 × keepalive_sec (MQTT-3.1.2-24). | eos | OPEN — slice 3 needs a tracker |
+| MQTT client | Codec core, slice 1 (`eos/net/src/mqtt_codec.c`, 14,106 B) + slice 2 connect/disconnect state machine (eos #212; handle table, DISCONNECTED → CONNECTING → CONNECTED → DISCONNECTING, fake-broker tests in `eos/tests/test_net.c`) | Slice 3 — publish / subscribe / loop + keep-alive (`eos/net/src/net.c`: `TODO(#199 slice 3)`; publish, subscribe, unsubscribe, loop still return -1). Tracker: eos #268 (open); eos #199 closed 2026-10-30 after slice 2. Until slice 3 lands nothing sends PINGREQ, so a broker drops an idle connection after 1.5 × keepalive_sec (MQTT-3.1.2-24). | eos | OPEN — slice 3 tracked by eos #268 |
 | DAC / attestation | Requirements only (§5). eSec owns attestation, key management, device identity and secure storage as scope (eSec README); eos `services/crypto/` has AES + SHA-256/512 passing NIST vectors, RSA/ECC verification still stubs | Provisioning + certificate storage design — the eSec CY1 co-design, still pending (EoSim `docs/thread-border-router.md`: "Device identity provisioning is the eSec CY1 co-design, still pending") | eSec + eNet | BLOCKED on CY1 co-design |
 | Radio simulation | H4 LANDED 2026-11-10 (EoSim `docs/thread-border-router.md`; `ThreadBorderRouter` + `MatterCommissioning` in `eosim/engine/native/peripherals/thread.py`; product simulator `thread_border_router` with scenarios `commission_device`, `mesh_map`, `commission_timeout`; `tests/unit/test_thread_border_router.py`) | Real 802.15.4 radio (explicitly not simulated); PASE cryptography (the passcode comparison is a sim placeholder); DAC behavior; NFC as a second commissioning bearer (documented, not implemented) | EoSim | PARTIAL — sim exists, hardware path still open |
 | BLE PASE bearer | Audit answered (SH1, eNet #9, [ble-commissioning-audit.md](ble-commissioning-audit.md)): declarations-only, no GATT API; H4 SIMULATE decision decouples the sim from eos BLE | Real BLE backend + GATT API + nrf52 BSP in eos (prerequisite 1, still unmet) | eos / eNet | BLOCKED on prerequisite 1 |

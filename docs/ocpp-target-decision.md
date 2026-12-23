@@ -87,7 +87,7 @@ datasheet ends up described as a charging stack. It is not one.
 4. **Any charger code** — only after EV1–EV3. No OCPP code before
    EV1; no charger hardware before EV3.
 
-The CSMS transport story waits on eos tracker #199 Slice 3 (the MQTT
+The CSMS transport story waits on eos #268 (MQTT slice 3, the
 cloud leg): the depot chain is cells → BMS → CAN FD → charger
 controller → OCPP/CSMS → fleet visibility → charge-session
 analytics, and the cloud leg runs over the eos MQTT chain.
