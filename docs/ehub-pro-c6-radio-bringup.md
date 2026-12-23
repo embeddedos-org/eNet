@@ -56,8 +56,8 @@ Linux-capable (§1 of the spec) and already carries GbE, the
 hub app, and the MQTT cloud chain (§7); putting the Thread
 stack on the host keeps the Matter controller, the border
 router, and the cloud chain in one place, under one OS, with
-one update story. The C6 contributes exactly one thing — a
-certified 802.15.4 radio — and contributes it without
+one update story. The C6 contributes exactly one thing — an
+802.15.4 radio — and contributes it without
 sharing its RF path with Wi-Fi, because in this split the C6
 runs no Wi-Fi at all.
 
@@ -360,10 +360,10 @@ is NOT the default. Gains and losses:
   Matter controller + hub app + cloud chain alongside a
   Thread stack. The single-SoC shape is a border router, not
   a household Matter controller + bridge + app.
-- **The certification path changes.** The SH7 pin inherits
-  certification through the C6 as a radio platform; a
-  single-SoC C6 hub would need its own Matter controller
-  certification story, which does not exist in this program.
+- **The certification path changes.** In the RCP split the C6
+  is only the radio platform; a single-SoC C6 hub would also
+  need a Matter controller certification story of its own.
+  Neither shape has a certification record today (§11).
 - **The Zigbee leg gets harder, not easier.** One radio
   already time-shares Thread and Zigbee in the RCP split;
   adding Wi-Fi to the same radio is a third time-share
@@ -429,8 +429,8 @@ there, not re-read here)**
 - Zigbee coordinator firmware on the C6, Thread/Zigbee
   time-share, and channel plan (§7 follow-up).
 - Any certification record for the ESP32-C6 in this hub
-  role (none cited; none asserted — SH7 pin inherits, it
-  does not certify).
+  role (none cited; none asserted — the SH7 pin selects a
+  platform, it does not certify one).
 - UART vs SPI final choice for the hub module (UART first
   for bring-up, SPI preferred for latency; pick at module
   time).
