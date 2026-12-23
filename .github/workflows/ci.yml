@@ -50,7 +50,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@master
+    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@e192ef1d023efbf0278f3635b0d13b9d241eb02d
 
   # Runs on every pull request, approved or not, and every push; not again
   # for a review. Fails when .github/workflows/ holds a file that
@@ -58,7 +58,7 @@ jobs:
   workflow-guard:
     permissions:
       contents: read
-    uses: embeddedos-org/.github/.github/workflows/reusable-workflow-guard.yml@master
+    uses: embeddedos-org/.github/.github/workflows/reusable-workflow-guard.yml@e192ef1d023efbf0278f3635b0d13b9d241eb02d
 
   docs:
     name: Docs check
