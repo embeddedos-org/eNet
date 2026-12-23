@@ -143,7 +143,11 @@ commissioning helpers themselves are **eBuild subcommands** —
 tooling lives with the build tool, not in eNet. eNet keeps the
 profile/contract only: it states the requirements those eBuild
 subcommands must satisfy, and owns no builder/flasher
-implementation. The contract requirement from this section: the
+implementation. Writing firmware to a device is a separate step with
+a separate authority: the proposed EoS design (contract EC09, ADR-205
+decision 6) wants one programming owner, not chosen yet, so an eBuild
+subcommand asks that owner to program a device and does not become a
+second one. The contract requirement from this section: the
 eBuild home subcommands must **pin and audit their JSON stack**
 — exact versions, CVE watch, update path that does not require
 reflashing devices — with the same discipline as on-device code.
