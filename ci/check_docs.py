@@ -22,6 +22,9 @@ DOCS_DIR = os.path.join(REPO_ROOT, "docs")
 H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+HTML_LINK_RE = re.compile(
+    r"""<(?:a|img)\b[^>]*?\s(?:href|src)=["']([^"'\s]+)["']""", re.IGNORECASE
+)
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 
@@ -77,7 +80,7 @@ def check_links(path, rel):
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     for n, line in _outside_fences(lines):
-        for match in LINK_RE.finditer(line):
+        for match in (*LINK_RE.finditer(line), *HTML_LINK_RE.finditer(line)):
             target = match.group(1).strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
                 continue
