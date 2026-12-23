@@ -25,6 +25,9 @@ LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 
+H1_RE = re.compile(r"^ {0,3}#(?:[ \t]|$)")
+SETEXT_H1_RE = re.compile(r"^ {0,3}=+[ \t]*$")
+
 
 def doc_files():
     """All markdown docs: docs/**.md plus the root README.md."""
@@ -56,11 +59,26 @@ def _outside_fences(lines):
             yield n, line
 
 
+def _h1_lines(lines):
+    """Line numbers of the H1 headings, in "# Title" and in underlined form."""
+    found = []
+    previous = (0, "")
+    for n, line in _outside_fences(lines):
+        if H1_RE.match(line):
+            found.append(n)
+        elif SETEXT_H1_RE.match(line) and previous[0] == n - 1:
+            text = previous[1].strip()
+            if text and not text.startswith(("#", ">", "|", "=")):
+                found.append(n - 1)
+        previous = (n, line)
+    return found
+
+
 def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    h1s = [n for n, line in _outside_fences(lines) if line.startswith("# ")]
+    h1s = _h1_lines(lines)
     if rel in H1_EXEMPT:
         return errors
     if len(h1s) != 1:
