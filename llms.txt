@@ -10,7 +10,8 @@
 eNet is the networking component of the EmbeddedOS ecosystem.
 Its docs are the org's protocol-security record: DNS and MQTT
 hardening requirements with test vectors, MCP device-bridge
-evaluations and trial plans, and radio/fieldbus studies.
+evaluations and trial plans, radio/fieldbus studies, the eHub-Pro
+home hub, and the EV-charging decisions.
 
 ## Docs
 
@@ -25,6 +26,15 @@ evaluations and trial plans, and radio/fieldbus studies.
 - [The deterministic-comms lane: TSN + EtherCAT](docs/tsn-ethercat-lane.md)
 - [Home-systems plan — protocols and platforms, sequenced](docs/home-systems-plan.md)
 - [eNet home profile — design assumptions (HM1)](docs/home-profile.md)
+- [BLE commissioning-bearer audit and the port-vs-simulate decision](docs/ble-commissioning-audit.md)
+- [eHub-Pro use-case specification](docs/ehub-pro-spec.md)
+- [eHub-Pro hub-radio bring-up contract (ESP32-C6)](docs/ehub-pro-c6-radio-bringup.md)
+- [eHub-Pro voice split — Matter-local and Alexa Skill](docs/ehub-pro-voice-split.md)
+- [eHub-Pro agent surface — vendor MCP server](docs/ehub-pro-agent-surface.md)
+- [eHub-Pro Matter Closure device type evaluation](docs/ehub-pro-closure-eval.md)
+- [eHub-Pro child devices and camera night-vision evaluation](docs/ehub-pro-child-nightvision-eval.md)
+- [OCPP target decision](docs/ocpp-target-decision.md)
+- [EV8 AFIR decision and EV3 charger-side gap map](docs/ev8-afir-decision-ev3-gapmap.md)
 
 ## Machine-readable
 
