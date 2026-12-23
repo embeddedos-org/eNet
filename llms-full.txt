@@ -18,6 +18,15 @@ Sources, in order:
 - `docs/tsn-ethercat-lane.md`
 - `docs/home-systems-plan.md`
 - `docs/home-profile.md`
+- `docs/ble-commissioning-audit.md`
+- `docs/ehub-pro-spec.md`
+- `docs/ehub-pro-c6-radio-bringup.md`
+- `docs/ehub-pro-voice-split.md`
+- `docs/ehub-pro-agent-surface.md`
+- `docs/ehub-pro-closure-eval.md`
+- `docs/ehub-pro-child-nightvision-eval.md`
+- `docs/ocpp-target-decision.md`
+- `docs/ev8-afir-decision-ev3-gapmap.md`
 
 # === docs/dns-hardening.md ===
 
@@ -1130,5 +1139,1992 @@ this project makes, for cameras or anything else.
 Sources are the 2026-12-11 research brief §3; first-party vs
 secondary status is labelled inline above and must be preserved
 when citing this note.
+
+— av_mando
+
+# === docs/ble-commissioning-audit.md ===
+
+# SH1 — BLE commissioning-bearer audit + H4 port-vs-simulate decision
+
+> Status: decision record, 2026-11-08. Audit of the eos BLE stack against
+> prerequisite 1 of `docs/matter-thread-note.md`. Growth-backlog item SH1
+> (2026-11-06). Home: eNet. No code in this slice; docs/decision only.
+
+## Decision (one sentence)
+
+**SIMULATE — H4 (EoSim Thread border-router + Matter commissioning sim)
+proceeds as a simulation-only bearer, decoupled from the eos BLE stack,
+because the eos BLE stack cannot carry Thread commissioning today; porting
+it is a separate, larger prerequisite H4 must not wait on.**
+
+## What was audited
+
+- Prerequisite 1 of `docs/matter-thread-note.md`: "BLE commissioning
+  bearer — Matter commissioning happens over BLE (GATT). eNet's BLE link
+  layer must support the commissioning window (advertising the
+  discriminator, GATT service for PASE)."
+- The prerequisite's evidence base: eos `examples/ble-sensor/` (live tree,
+  master, read 2026-11-08).
+
+## Findings (each claim cites its source; nothing here is inferred)
+
+1. **The eos BLE API is declarations only — there is no GATT API.**
+   `eos/hal/include/eos/hal_extended.h:199-221` declares nine BLE
+   functions (`eos_ble_init`, `eos_ble_deinit`, `eos_ble_advertise_start`,
+   `eos_ble_advertise_stop`, `eos_ble_connect`, `eos_ble_disconnect`,
+   `eos_ble_is_connected`, `eos_ble_send`, `eos_ble_set_rx_callback`)
+   and a config struct with only `device_name`, `tx_power_dbm`,
+   `adv_interval_ms`. There is no GATT service/characteristic API, no
+   advertising-payload control, no scan API, no pairing/security API,
+   and no MTU control anywhere in the header. A full-tree listing of
+   eos master (1,064 entries, read 2026-11-08) contains zero paths
+   mentioning "gatt".
+2. **The only BLE implementation in eos is stubs that fail.**
+   `eos/hal/src/hal_extended_stubs.c:267-285` implements every
+   `eos_ble_*` function as a stub: `eos_ble_init` returns -1,
+   `eos_ble_advertise_start`/`eos_ble_advertise_stop`/`eos_ble_connect`/
+   `eos_ble_disconnect`/`eos_ble_send`/`eos_ble_set_rx_callback` return
+   -1, `eos_ble_is_connected` returns false. No other file in the eos
+   tree implements these functions: `eos/hal/src/hal_extended.c`
+   (313 lines) and `eos/hal/src/hal_linux.c` (291 lines) contain no BLE
+   code, and no `hal/src/backends/*ble*` file exists.
+3. **The ble-sensor example therefore cannot demonstrate a working BLE
+   bearer.** `eos/examples/ble-sensor/main.c:119-126` calls
+   `eos_ble_init`, `eos_ble_set_rx_callback`, and
+   `eos_ble_advertise_start`, and `main.c:70` calls `eos_ble_send` —
+   all of which return -1 under the stub implementation (finding 2).
+   The example compiles against the declarations; it does not prove a
+   BLE radio transmits anything.
+4. **The example's hardware claim is unsupported by the tree.**
+   `eos/examples/ble-sensor/README.md:25` says "MCU: nRF52840 (or any
+   BLE-capable MCU)", and `eos/examples/ble-sensor/eos.yaml:12` lists
+   layer `layers/bsp/nrf52` — but the eos tree has no `layers/bsp/nrf52`
+   directory (the `layers/bsp/` entries are `generic-x86`, `qemu-arm64`,
+   `raspberrypi4`, `stm32h7`, `stm32mp1`). This is an eos-side
+   documentation defect, flagged here for eos, not fixed in this eNet
+   slice.
+5. **There is no Thread/802.15.4 presence in eos to commission into.**
+   The same full-tree listing contains no `thread`, `openthread`, or
+   `802.15.4` paths (the only "thread" hits are POSIX thread helpers in
+   `services/posix/`). Prerequisite 2 of the matter-thread note (a
+   Thread stack) is therefore also unmet; it is out of scope for this
+   audit but recorded because the commissioning bearer has nothing to
+   hand off to yet.
+6. **EoSim has no Thread or border-router model today, and only a
+   peripheral-level BLE stub.** A full-tree listing of EoSim master
+   (read 2026-11-08) contains no `thread` or `border` paths; the only
+   "ble" hit is `eosim/engine/native/simulators/wearable.py`, which
+   attaches a `BLEModule` peripheral
+   (`eosim/engine/native/peripherals/wireless.py`) and tracks a boolean
+   `ble_connected` state. The H4 sim therefore starts from a boolean
+   connection flag, not from a commissioning protocol model.
+
+## Consequence for prerequisite 1
+
+Prerequisite 1 is **NOT MET**. The matter-thread note's wording is
+corrected in this same PR:
+
+- The note said "eNet's BLE link layer must support the commissioning
+  window". The BLE link layer lives in eos, not eNet (the note itself
+  says the implementation lives in `eos/net/`), and eos has no working
+  BLE link layer — only declarations plus failing stubs. The note now
+  says so explicitly.
+- The note's stack table said the radio row covers "link technologies
+  eNet already claims". That claim is qualified: BLE is claimed, not
+  shipped.
+- The note's sequencing ("BLE link → OpenThread port → simulated border
+  router") implied a working BLE link comes first. It does not exist,
+  so the sequence is corrected: the simulated bearer comes first
+  (H4, decoupled), and the real BLE link is a separate prerequisite
+  tracked below.
+
+## Port-vs-simulate decision for H4
+
+| Option | Verdict | Reason |
+|---|---|---|
+| Port the eos BLE stack, then build H4 on it | **Rejected for H4** | Requires a real BLE backend + a new GATT service API + a BLE-capable BSP (no nRF52 layer exists) — a multi-slice eos program, not a prerequisite H4 can wait on. |
+| Simulate the commissioning bearer in EoSim, decoupled from eos BLE | **Chosen** | H4 can model the commissioning window (advertising the discriminator, GATT service for PASE, PASE exchange) at the protocol level in the sim, using the existing `BLEModule` peripheral pattern as the attachment point. No eos BLE code is on the H4 critical path. |
+
+## What H4 needs next (not done here)
+
+- H4 sim scope: model the commissioning window (discriminator
+  advertising, GATT PASE service, PASE exchange) at protocol level;
+  record explicitly that the sim models the bearer, not the eos HAL.
+- Separate eos prerequisite (not H4-gating): a real BLE backend for at
+  least one target, a GATT service/characteristic API in
+  `eos/hal_extended.h`, and a BLE-capable BSP layer; plus the
+  eos-side README/layer fix from finding 4. Recorded here for the eos
+  queue; filing it as an eos issue is left to the run's stewardship
+  pass, which owns cross-repo issue filing.
+- DAC/PASE co-design with eSec (note prerequisite 4, CY1) is unchanged
+  by this decision; the sim must not invent attestation behavior.
+
+> Follow-up filing note: finding 4 (ble-sensor README claims nRF52840
+> support and eos.yaml references a nonexistent `layers/bsp/nrf52`
+> layer) is a pre-existing eos defect surfaced by this audit. It is
+> recorded here for the eos queue; filing it as an eos issue is left
+> to the run's stewardship pass, which owns cross-repo issue filing.
+
+## Verification limits (what this audit did NOT establish)
+
+- No BLE code was built or run; no radio behavior was tested. The
+  stub finding is from reading the implementation, not from a build.
+- No first-party Matter/CSA source was consulted for the PASE-over-GATT
+  shape; the sim's protocol model must be grounded in one before H4
+  claims protocol fidelity. Until then, H4 models the bearer at the
+  level this record describes and claims nothing about CSA conformance.
+- EoSim's `BLEModule` internals were not read beyond the wearable
+  simulator's use of it; the H4 design must read
+  `eosim/engine/native/peripherals/wireless.py` before reusing it.
+
+## References
+
+- `docs/matter-thread-note.md` (prerequisite 1; corrected in this PR)
+- `docs/ehub-pro-spec.md` §5 (BLE caveat: "GATT PASE service
+  UNVERIFIED" — now answered: no GATT service exists) and §8 gap-map
+  row "BLE PASE bearer — Example exists; GATT PASE service UNVERIFIED"
+  (now answered; the gap-map row itself is updated by the gap-map
+  slice, not here)
+- eos master, read 2026-11-08: `examples/ble-sensor/main.c`,
+  `examples/ble-sensor/README.md`, `examples/ble-sensor/eos.yaml`,
+  `hal/include/eos/hal_extended.h`, `hal/src/hal_extended_stubs.c`,
+  `hal/src/hal_extended.c`, `hal/src/hal_linux.c`, full-tree listing
+- EoSim master, read 2026-11-08: full-tree listing,
+  `eosim/engine/native/simulators/wearable.py`
+- Growth backlog SH1 (2026-11-06): port-vs-simulate decision recorded,
+  H4 unblocked (simulate) / re-scoped (decoupled from eos BLE)
+
+# === docs/ehub-pro-spec.md ===
+
+# eHub-Pro use-case specification (Specify stage)
+
+Status: selected 2026-10-30 (research brief §3, theme pull-forward
+for smart-home-iot); specified by this document. Refs eNet #7
+(#7 stays open across the track's slices by design). Home repo:
+eNet, as owner of the home-systems track. Hardware source of
+truth: the ePhysicalAI-PCB-Hardware-Designs product datasheet
+(`ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/
+product_datasheet.md`, v1.0, 2026-06-03, Design Phase), cited —
+not duplicated — below. Target lock: Matter 1.6.1 / Thread 1.4
+(eNet home-systems plan, target lock 2026-10-30; CSA Core
+Specification document 23-27349, accepted by the CSA Board
+2026-09-16). Pin refresh 2026-11-11 (SH3): Thread 1.4
+certification requirement — the Thread Group's
+border-router-certification-only rule has been in force since
+Jan 1, 2026 (deadline passed); Matter 1.6.1 certification lag
+— no ledger entry states 1.6.1 yet, newest certified on the
+ledger is 1.6 (research brief 2026-11-11 §4/§6).
+
+Pin refresh 2026-11-21 (SH7): Espressif ESP32-C6 pinned as the certified platform for the eHub-Pro hub radio — the Thread border router + Zigbee bridge bearer (see §8.2). This pin names the radio platform only; the hub SoC stays the NXP i.MX 8M Mini (§1) and the Thread border router + Zigbee bridge roles (§2) are unchanged.
+
+Use case, in one line: eHub-Pro as the household's Matter
+controller + Thread border router + Zigbee bridge, commissioning
+and controlling its own device family.
+
+Pipeline position: smart-home-iot moves selected → specified on
+this landing. The gap-map stage is COMPLETE as of 2026-11-15
+(SH4, this slice): §8 is now the completed gap table, every row
+grounded in evidence already in the repo or a cited first-party
+source; rows that could not be verified are marked blocked/unknown
+with the blocker named, never invented. Self-check status:
+selected + specified; H4 (EoSim Thread border-router + Matter
+commissioning sim) landed 2026-11-10, so the §7 chain can now be
+walked in sim — the Verify-stage walk itself is a later slice and
+is not claimed here.
+
+## 1. Hardware (datasheet facts only)
+
+Hub (datasheet, Electrical Specifications — eHub-Pro): NXP i.MX
+8M Mini (quad Cortex-A53); 2 GB LPDDR4 + 16 GB eMMC; GbE;
+USB 3.0 ×2; USB-C; 12 VDC / 10 W. Board class: Linux-capable —
+already a hardware self-check class, so no self-check set
+addition is needed for this use case.
+
+Cast (datasheet, Product Family rows):
+
+| Device | Connectivity (datasheet) | Role in this use case |
+|---|---|---|
+| eThermostat | Wi-Fi, BLE | Thermostat end device |
+| eDoorbell | Wi-Fi 6, BLE | Video doorbell end device |
+| eCamera-Home | Wi-Fi 6 | Indoor camera end device |
+| eSpeaker-AI | Wi-Fi 6, BLE | Voice front end (see §9) |
+
+No hardware fact beyond the datasheet is asserted in this spec;
+anything not in the datasheet is marked "to be specified" rather
+than invented.
+
+## 2. Roles (with honesty labels)
+
+- **Matter controller** (target): the hub commissions and
+  controls Matter devices in the home, and is itself the
+  household's Matter control point.
+- **Thread border router** (target, Thread 1.4): the hub bridges
+  the Thread mesh to the home IP network.
+- **Zigbee bridge** (first mode, see below): the hub reaches
+  Zigbee devices through a coordinator/bridge.
+
+Zigbee mode note: the home-systems plan (§3.2) records two
+honest options and chooses neither org-wide — the
+hub/coordinator story and a native stack. For THIS use case,
+the hub/coordinator story is the first mode (small org-side
+surface, the pattern eNet's device-bridge work already uses
+for other protocols); the native-stack alternative is
+explicitly still undecided, and stays undecided until the
+plan's closing evidence exists: a named deployment the hub
+story cannot serve. Z-Wave is recorded as a datasheet protocol
+row plus a plan §3.3 research gap — no Z-Wave stack position
+is taken by this spec.
+
+## 3. Protocols + target versions
+
+| Protocol | Version / bearer | Status |
+|---|---|---|
+| Matter | 1.6.1 | target (certification lag: no ledger entry states 1.6.1 yet; newest certified is 1.6) |
+| Thread | 1.4 (border router) | target (BR-certification-only rule in force since Jan 1, 2026) |
+| Zigbee | 3.0 | datasheet fact |
+| Z-Wave | 700 | datasheet fact |
+| BLE | 5.3 | datasheet fact; BLE commissioning bearer FIRST per plan §2 step 1 (see §5 caveat) |
+| Wi-Fi | 6 | datasheet fact |
+| MQTT | eos #199 client | dependency (eos#199) — cloud chain only, see §7 |
+
+No row in this table is `shipped` or `supported`. Every
+`target` row is a design target, not a stack that exists.
+
+## 4. Feature list v1 (full, but bounded)
+
+- Controller + border-router + bridge roles (§2).
+- Commissioning of the cast (§5).
+- On/Off + LevelControl clusters FIRST (plan §2 step 5:
+  lights as the smallest certifiable surface).
+- Thermostat / doorbell / camera device control as the cast's
+  v1 device set. Cluster IDs are pinned at gap-map stage in §8
+  (§8.1): On/Off 0x0006 + Level Control 0x0008 and Thermostat
+  0x0201 are first-party-verified; the doorbell/camera device
+  types are UNKNOWN (no Camera/Doorbell device type in the CSA
+  Device Library read) and stay unpinned.
+- Hub-local visibility: an eApps hub-app queue item (not
+  built by this spec; queued for the bundle's app step).
+- Hub-local analytics (v1; see §7).
+
+Explicitly NOT v1: NFC commissioning (a documented later
+variant per plan §2); cloud analytics; a native Zigbee stack;
+a Z-Wave stack.
+
+## 5. Commissioning flow (the plan's sequence, labelled as such)
+
+Bearer first: BLE, per plan §2 step 1. Sequence: PASE →
+attestation → NOC → CASE, as the plan's sequence.
+
+Caveat, carried from the plan: the detailed commissioning step
+sequence was not verified against a first-party CSA source at
+plan-writing time; it is the plan's sequence, not a quoted CSA
+sequence.
+
+BLE caveat (mandatory): eos has a BLE example
+(`examples/ble-sensor/` in eos), but the SH1 audit
+(`docs/ble-commissioning-audit.md`; eNet #9 merged 2026-11-09)
+has answered the audit question: eos BLE is declarations-only
+— the API in `hal/include/eos/hal_extended.h:199-221` has no
+GATT service/characteristic API and the only implementation
+returns -1 for every BLE call. No GATT PASE bearer exists, and
+real-hardware commissioning is blocked until eos ships a real
+BLE backend plus a GATT API (and an nrf52 BSP). This spec
+claims no BLE PASE bearer.
+
+DAC provisioning flow — requirements only: eSec co-design
+(key provisioning + certificate storage, per plan §2 step 4).
+Product Security 1.1 system-scope view is listed as a
+requirements input, secondary-reported — not asserted as a
+quoted standard revision.
+
+## 6. Standards constraints
+
+Site-declared targets only: ETSI EN 303 645 + IEC 62368-1
+(the www site's industries entry for smart-home-iot). Wording
+rule for this spec: "site-declared targets; no revision
+currency is asserted beyond the site entry in this pass."
+No other standards claim is made here. No certification claim
+of any kind is made here.
+
+## 7. Cloud chain + self-check chain (Verify-stage definition)
+
+Chain: eHub-Pro → peer devices (Thread mesh + Wi-Fi) →
+cloud messaging (MQTT via eos #199 — sequenced AFTER #199
+Slice 3; this spec does not assume MQTT exists) → user
+visibility (hub app, eApps queue item) → hub-local analytics
+(v1; cloud analytics explicitly out of v1).
+
+Self-check status: selected + specified. H4 landed 2026-11-10
+(EoSim `docs/thread-border-router.md`: ThreadBorderRouter +
+MatterCommissioning, three scenarios — `commission_device`,
+`mesh_map`, `commission_timeout`); the §7 chain can now be walked
+in sim. The Verify-stage walk itself is a later slice, not
+claimed here. Second self-check target note: the
+ESP32-H2 Matter end device (already in the self-check set)
+is the natural SECOND target for this domain — the end-device
+side of the same mesh — once the hub side specifies. It is
+recorded as a walk addition, NOT a second selected use case:
+one domain, one use case.
+
+## 8. Gap map (COMPLETE 2026-11-15, SH4)
+
+Gap-map stage complete: every row below is grounded in evidence
+already in the repo or a cited first-party source, verified
+2026-11-15. Rows that could not be verified are marked
+blocked/unknown with the blocker named — nothing is invented.
+Status key: OPEN = gap known, work not started; BLOCKED = a named
+prerequisite must land first; UNKNOWN = the evidence to decide
+does not exist yet; PARTIAL = a sim or partial piece exists, the
+hardware/real piece does not.
+
+| Area | Has today (evidence) | Missing | Owner repo | Status |
+|---|---|---|---|---|
+| Matter stack | Nothing shipped (home-systems plan §1; [matter-thread-note.md](matter-thread-note.md): "no stack, no port") | Full stack — Matter SDK or a subset; PASE/CASE via eSec; On/Off + LevelControl first (plan §2 step 5) | eos / eNet | OPEN — blocked on BLE prerequisite 1 + OpenThread port (see rows below) |
+| Thread stack | Nothing shipped (same sources) | OpenThread port; ESP32-H2 is the natural first target (802.15.4 + BLE 5, no Wi-Fi); BR-certification-only rule in force since Jan 1, 2026, so any border-router claim is a Thread 1.4 claim | eos / eNet | OPEN |
+| Matter application clusters (v1) | Pinned — see §8.1 | Doorbell/camera device types (UNKNOWN, see §8.1) | eNet | PARTIAL |
+| MQTT client | Codec core, slice 1 (`eos/net/src/mqtt_codec.c`, 14,106 B) + slice 2 connect/disconnect state machine (eos #212; handle table, DISCONNECTED → CONNECTING → CONNECTED → DISCONNECTING, fake-broker tests in `eos/tests/test_net.c`) | Slice 3 — publish / subscribe / loop + keep-alive (`eos/net/src/net.c`: `TODO(#199 slice 3)`; publish, subscribe, unsubscribe, loop still return -1). No open tracker: eos #199 closed 2026-10-30 after slice 2, although its design doc (`eos/docs/eos-mqtt-client-design.md` §7) says it closes when slice 3 lands. Until slice 3 lands nothing sends PINGREQ, so a broker drops an idle connection after 1.5 × keepalive_sec (MQTT-3.1.2-24). | eos | OPEN — slice 3 needs a tracker |
+| DAC / attestation | Requirements only (§5). eSec owns attestation, key management, device identity and secure storage as scope (eSec README); eos `services/crypto/` has AES + SHA-256/512 passing NIST vectors, RSA/ECC verification still stubs | Provisioning + certificate storage design — the eSec CY1 co-design, still pending (EoSim `docs/thread-border-router.md`: "Device identity provisioning is the eSec CY1 co-design, still pending") | eSec + eNet | BLOCKED on CY1 co-design |
+| Radio simulation | H4 LANDED 2026-11-10 (EoSim `docs/thread-border-router.md`; `ThreadBorderRouter` + `MatterCommissioning` in `eosim/engine/native/peripherals/thread.py`; product simulator `thread_border_router` with scenarios `commission_device`, `mesh_map`, `commission_timeout`; `tests/unit/test_thread_border_router.py`) | Real 802.15.4 radio (explicitly not simulated); PASE cryptography (the passcode comparison is a sim placeholder); DAC behavior; NFC as a second commissioning bearer (documented, not implemented) | EoSim | PARTIAL — sim exists, hardware path still open |
+| BLE PASE bearer | Audit answered (SH1, eNet #9, [ble-commissioning-audit.md](ble-commissioning-audit.md)): declarations-only, no GATT API; H4 SIMULATE decision decouples the sim from eos BLE | Real BLE backend + GATT API + nrf52 BSP in eos (prerequisite 1, still unmet) | eos / eNet | BLOCKED on prerequisite 1 |
+| Hub radio hardware | Datasheet protocol rows only (Matter 1.6.1 target, Zigbee 3.0, Z-Wave 700, BLE 5.3, Wi-Fi 6, Thread 1.4 target); hub connectivity lists GbE + USB only. **SH7 pin (2026-11-21): Espressif ESP32-C6 is the certified platform for the hub radio** — the Thread border router + Zigbee bridge bearer (see §8.2) | Radio module/integration on the hub + certification evidence for the ESP32-C6 in this role — the platform is pinned, the module and its certification record are still to be specified | ePhysicalAI-PCB-Hardware-Designs + eNet | OPEN — platform pinned 2026-11-21 (SH7); was UNKNOWN (blocker: ePhysicalAI-PCB-Hardware-Designs datasheet radio-module line or a USB-radio decision) |
+| Zigbee bridge | Hub/coordinator first mode chosen (§2); the bridge pattern exists for other protocols ([device-bridges.md](device-bridges.md): mcp2serial, mcp2mqtt, modbus) | No Zigbee coordinator/bridge implementation; native stack explicitly undecided; closing evidence (a named deployment the hub story cannot serve) does not exist | eNet | OPEN |
+| Z-Wave | Datasheet row + [home-systems-plan.md](home-systems-plan.md) §3.3 research gap | Study in the shape of the LoRaWAN study (licensing + silicon + stack read from first-party sources); sequenced after plan §2 steps 1–2 | eNet | UNKNOWN — research gap |
+| Hub app | Queue item only (§4, §7); no tracker found (eApps title search "hub": 0 hits), no code | The app itself | eApps | OPEN — blocked on the Matter lane (nothing to show yet) |
+| Voice (H6) | Scoping done 2026-11-13 (eVera `docs/hub-voice-split-scoping.md`, eVera #87 / PR #86); local pipeline read (webrtcvad VAD, faster-whisper STT, "hey vera" wake word, pyttsx3 TTS); HA 2026.11 two-way audio is camera/doorbell talk-back only, not a voice-command path (§9) | Intent → Matter-cluster mapping (does not exist); capability-scoping per eSec Controls 7–9 | eVera + eNet | OPEN |
+
+### 8.1 Matter application clusters — pinned IDs (first-party)
+
+Cluster IDs pinned from the CSA Matter Device Library
+Specification R1.1, document 22-27351 (Board-accepted May 17,
+2023; csa-iot.org). The IDs are ZCL-heredity values stable across
+Matter revisions; the citation is the 1.1 Device Library because
+it is the CSA document read first-party for this slice — a
+1.6.1 Device Library re-read is still open for the
+doorbell/camera question below.
+
+| Device / surface | Device type | Clusters (server, mandatory unless noted) |
+|---|---|---|
+| On/Off Light (the plan §2 step 5 smallest certifiable surface) | — | On/Off 0x0006 (M); Level Control 0x0008 (O) — §4.1.4 |
+| eThermostat | Thermostat 0x0301 | Thermostat 0x0201 (M) — §9.2.4 |
+| eSpeaker-AI (volume only) | Speaker 0x0022 | Volume control via the Speaker endpoint — §10.4 |
+
+UNKNOWN — eDoorbell / eCamera-Home: no Camera or Doorbell
+device type exists in the CSA Device Library R1.1 read for this
+slice (text search of the document returns no match for either).
+Their Matter device types and clusters stay UNPINNED. Blocker:
+read the Matter 1.6.1 Device Library for camera/doorbell device
+types before pinning anything for the doorbell or the camera. Do
+not map them to Door Lock or any other device type by analogy.
+
+### 8.2 Certified platform pin — Espressif ESP32-C6 (SH7, 2026-11-21)
+
+- **Pin:** Espressif ESP32-C6 is the certified platform for the eHub-Pro hub radio — the silicon carrying the Thread border router (§2, Thread 1.4) and the Zigbee bridge (§2, hub/coordinator first mode).
+- **Scope of the pin:** the radio platform only. It does not change the hub SoC (NXP i.MX 8M Mini, §1), the Matter 1.6.1 / Thread 1.4 target lock (§3), or the Thread border router + Zigbee bridge roles (§2).
+- **What this does not claim:** no certification is claimed by this pin — no Matter or Thread certification record for the ESP32-C6 in this hub role is cited here, and none is asserted. The module/integration and its certification evidence are still to be specified (see the Hub radio hardware row above).
+- **No conflict:** §8 named no other certified platform before this pin — the Hub radio hardware row previously recorded the radio as unspecified (UNKNOWN). Nothing was replaced.
+- **Bring-up contract (SH9, 2026-11-23):** the hub-radio bring-up contract for this pin is [ehub-pro-c6-radio-bringup.md](ehub-pro-c6-radio-bringup.md) — C6 as 802.15.4 RCP to the i.MX 8M Mini host, esp-thread-br as reference, Thread 1.4 + Matter 1.6.1. On its merge, smart-home-iot moves gap-mapped → building.
+
+## 9. Voice pointer (H6, scoping done 2026-11-13 — one section)
+
+The plan §3.1 distinction, now recorded as the H6 scoping
+outcome: Matter-local control (no cloud endpoint, nothing for
+the org to operate) vs an Alexa Smart Home Skill cloud endpoint
+(a separate, authenticated surface; a product and operations
+commitment, not a protocol task). No Alexa endpoint is proposed
+here.
+
+H6 voice-split scoping (SH3, 2026-11-11; research brief §6;
+scoped 2026-11-13 in eVera `docs/hub-voice-split-scoping.md`,
+eVera #87 / PR #86): eVera's voice service source HAS now been
+read — local pipeline (webrtcvad VAD, local faster-whisper STT,
+"hey vera" wake word by transcription + fuzzy match, session
+state machine, local pyttsx3 TTS with optional cloud edge-tts;
+mobile push-to-talk `voice.ts`). That local pipeline is the
+candidate Matter-local voice command path; the intent →
+Matter-cluster mapping it needs does not exist yet, and any
+command it issues must be capability-scoped per eSec Controls
+7–9. The Alexa cloud-endpoint path is explicitly NOT proposed.
+
+Home Assistant 2026.11 correction (drift fixed 2026-11-13):
+two-way audio SHIPPED in 2026.11 (released 2026-11-04,
+first-party release notes,
+`home-assistant.io/blog/2026/11/04/release-202611/`) as a Labs
+preview — enable in Settings > System > Labs — not "(Labs)"
+as an unshipped label. Scope limit, from the same release
+notes: it is camera/doorbell talk-back (a talk button on a live
+stream), NOT a voice-command path, and it covers Matter cameras
+and Reolink cameras over RTSP only, over HTTPS only. It is
+evidence a hub-local voice path can exist without a cloud
+endpoint; it is not the Matter-local voice command path.
+
+## 10. Must NOT be claimed (checklist, part of this spec)
+
+A future reader must not mistake this spec's targets for
+shipments. This spec claims NONE of the following: a Matter
+stack; a Thread stack; a Zigbee stack (beyond the datasheet
+row + hub/coordinator first mode); a Z-Wave stack; an Alexa
+endpoint; any certification (Matter, Thread, or otherwise);
+any Matter 1.6.1 Groupcast/Chime deltas; any BLE PASE bearer existence claim;
+any "supports Matter/Thread" shipped language; any change to
+the site's smart-home-iot entry (it stays at `design()`
+maturity until a bundle verifies — program step 7, not this
+spec).
+
+# === docs/ehub-pro-c6-radio-bringup.md ===
+
+# eHub-Pro hub-radio bring-up contract (SH9)
+
+Status: contract 2026-11-23 (SH9, growth backlog; first build-stage
+slice for smart-home-iot). Refs eNet #7 (#7 stays open across the
+track's slices by design). Home repo: eNet, as owner of the
+home-systems track. Parent spec:
+[ehub-pro-spec.md](ehub-pro-spec.md) (§8.2 pins the platform;
+this document is the bring-up contract for that pin). Gate:
+SH7 merged 2026-11-23 as eNet #20 (merge `f3be912e`,
+Closes #21) — ESP32-C6 pinned as the certified platform for
+the hub radio. This contract names the silicon, the wire, and
+the host side; it builds no radio and claims no certification.
+
+Pipeline position: on merge of this contract, smart-home-iot
+moves gap-mapped → building — the first build-stage slice.
+The radio row of the spec §8 gap map (Hub radio hardware)
+moves OPEN → PARTIAL: the platform is pinned (SH7) and the
+bring-up contract now exists (SH9); what remains is the
+module/integration on the hub, the host-side daemon, and the
+hardware bring-up itself.
+
+## 1. Decision in one paragraph
+
+The ESP32-C6 runs OpenThread Radio Co-Processor (RCP)
+firmware and carries the 802.15.4 radio only. The NXP i.MX 8M
+Mini hub SoC (Linux) runs the full OpenThread stack plus the
+OpenThread Border Router daemon and the Matter controller.
+The two are joined by a serial link carrying the Spinel
+protocol — UART first (460800 baud, the esp-thread-br
+default), SPI as the latency-preferred alternative. This is
+the RCP split: the radio is dumb, the host is smart, and the
+contract between them is Spinel. The single-SoC C6 hub
+alternative was evaluated and is NOT the default (§10).
+
+## 2. Architecture
+
+```
+                i.MX 8M Mini (Linux host)                ESP32-C6 (RCP)
+  ┌──────────────────────────────────────────┐   ┌──────────────────────┐
+  │ OpenThread stack (host)                  │   │ OpenThread RCP fw  │
+  │ OpenThread Border Router daemon          │   │  (ot_rcp example)  │
+  │ Matter controller (see §6)               │   │  802.15.4 radio    │
+  │ IPv6 forwarding + mDNS / SRP             │   │  only — no Thread  │
+  │ Dataset provisioning + RCP update        │   │  stack, no Wi-Fi,  │
+  │ Hub app + MQTT cloud chain (later)       │   │  no Matter         │
+  └───────────────┬──────────────────────────┘   └──────────┬───────────┘
+                  │ Spinel over HDLC (UART)                │
+                  │ or Spinel over SPI (preferred)         │
+                  │ + RESET / BOOT for RCP update          │
+                  └────────────────────────────────────────┘
+  Home IP network (GbE / Wi-Fi 6) ◄── host ──► Thread mesh (802.15.4)
+```
+
+Why this split, in the spec's own terms: the hub SoC is
+Linux-capable (§1 of the spec) and already carries GbE, the
+hub app, and the MQTT cloud chain (§7); putting the Thread
+stack on the host keeps the Matter controller, the border
+router, and the cloud chain in one place, under one OS, with
+one update story. The C6 contributes exactly one thing — a
+certified 802.15.4 radio — and contributes it without
+sharing its RF path with Wi-Fi, because in this split the C6
+runs no Wi-Fi at all.
+
+## 3. Version pins
+
+| Piece | Pin | Source (first-party unless noted) |
+|---|---|---|
+| Matter | 1.6.1 | CSA Core Specification document 23-27349, accepted by the CSA Board 2026-09-16 (spec §3 target lock; unchanged by this contract) |
+| Thread | 1.4 (border router) | Thread Group, formally released Sep 4, 2024; BR-certification-only rule in force since Jan 1, 2026 (spec §3; unchanged) |
+| ESP32-C6 platform | ESP32-C6 as the certified platform for the hub radio | Spec §8.2 (SH7, eNet #20 merged 2026-11-23) |
+| ESP-IDF (RCP firmware build) | v5.5.6 (recommended by the esp-thread-br docs at read time) | ESP Thread BR docs, Build and Run (docs.espressif.com, read 2026-11-23); the ESP-IDF v6.1.1 OpenThread guide was also read the same day and describes the same RCP mode — the v5.5.6 pin follows the esp-thread-br recommendation, not the newest IDF |
+| RCP firmware | `esp-idf/examples/openthread/ot_rcp`, target `esp32c6` | ESP-IDF OpenThread guide (docs.espressif.com, v6.1.1, read 2026-11-23): RCP mode is available on ESP32-H2 and ESP32-C6; transport SPI or UART |
+| Border-router reference | esp-thread-br (Espressif ESP Thread Border Router SDK) — reference for the RCP side and the BR feature set, NOT a drop-in host stack (see §4) | esp-thread-br README + Build and Run docs (docs.espressif.com, read 2026-11-23) |
+| OpenThread release | NOT pinned here | The OpenThread version rides with the ESP-IDF-bundled OpenThread at build time; pin it at implementation from the IDF release notes, do not assert a version in this contract (see §11) |
+| Host-side border-router daemon | NOT pinned here | The Linux host runs the OpenThread Border Router daemon (otbr-agent) against the RCP; the otbr release to track is an implementation decision (§5), not asserted here |
+
+No row in this table is `shipped` or `supported`. Every pin
+is a design target, not a stack that exists.
+
+## 4. Reference implementation — esp-thread-br, and its limit
+
+esp-thread-br is the official ESP Thread Border Router SDK,
+built on ESP-IDF and OpenThread, and it is the reference for
+this contract's RCP side: it defines the two-SoC shape (a
+Wi-Fi host SoC running the Thread stack + an 802.15.4 SoC
+running RCP firmware), the RCP firmware source (`ot_rcp`),
+the default UART0 460800-baud link, the RESET/BOOT pins for
+RCP update, and the border-router feature set (bi-directional
+IPv6 connectivity, service discovery delegate, service
+registration server).
+
+Its limit, stated plainly because it decides the host work:
+**esp-thread-br's host is an ESP32 Wi-Fi SoC running
+ESP-IDF, not a Linux host.** Its reference board is an
+ESP32-S3 host + ESP32-H2 RCP. The eHub-Pro host is a Linux
+i.MX 8M Mini. So esp-thread-br is the reference for what the
+RCP must do and what the border router must provide — it is
+not the host stack this hub will run. The Linux host stack
+is the OpenThread Border Router daemon against the same RCP
+(§5). Any sentence that presents esp-thread-br as running on
+the i.MX host is wrong; this contract does not make that
+claim.
+
+What transfers from esp-thread-br to this hub, unchanged:
+the RCP firmware build (`ot_rcp`, target `esp32c6`), the
+Spinel-over-serial contract (§5), the 460800-baud UART
+default, the RESET/BOOT RCP-update wiring, and the
+border-router feature checklist. What does not transfer: the
+ESP-IDF host application, the ESP32-S3 host SoC, and the
+Wi-Fi-based backbone link (the hub's backbone is GbE, per
+spec §1).
+
+## 5. RCP ↔ host protocol and wiring
+
+### 5.1 Protocol: Spinel
+
+Spinel is the host–co-processor protocol: the host sends
+commands, the RCP replies with responses or asynchronous
+notifications. In the RCP design the full Thread stack runs
+on the host; the RCP performs timing-sensitive MAC/PHY
+operations only (OpenThread co-processor designs,
+openthread.io, read 2026-11-23). The RCP presents a defined
+Spinel command/property interface; the host configures the
+radio, sends and receives 802.15.4 frames, and controls
+Thread operations through it. The protocol ships with
+OpenThread at `src/lib/spinel`; Pyspinel is the test CLI.
+
+### 5.2 Framing and transport
+
+- **UART (default):** Spinel frames are HDLC-encoded over
+  UART. Default baud 460800 (esp-thread-br default). Hardware
+  flow control (CTS/RTS) is REQUIRED at 460800 — a 2-wire
+  UART at that rate is a known failure mode (§8). Fallback
+  baud 230400 if the link is unreliable on the hub's wiring
+  (the esp-thread-br docs record exactly this reduction for
+  long cables / weak drive).
+- **SPI (preferred for latency):** Espressif's own guidance
+  is explicit — "for the sake of latency, we recommend using
+  SPI as the underlying transport" (ESP-IDF OpenThread guide,
+  v6.1.1). SPI is the preferred transport for this hub; UART
+  is the default because it is the reference's default and the
+  simplest to bring up first. The bring-up sequence is:
+  UART first (prove the Spinel link), SPI second (prove the
+  latency-preferred path), then pick one for the module.
+  Both transports carry Spinel; the choice is wiring + driver,
+  not a protocol change.
+- **RCP update wiring:** RESET and BOOT pins from the host
+  to the C6, per the esp-thread-br board pattern — the host
+  must be able to put the C6 into download mode and re-flash
+  RCP firmware without physical access. A module without
+  host-driven RESET/BOOT does not meet this contract.
+- **Coexistence:** no Wi-Fi/15.4 coexistence handling is
+  needed on the C6 in this split — the C6 runs no Wi-Fi.
+  (The 3-wire PTA coexistence in the esp-thread-br board
+  exists because its host SoC and RCP SoC share RF
+  neighbourhood on an ESP32 host; it does not apply here.)
+
+### 5.3 Host side — i.MX 8M Mini responsibilities
+
+The host owns everything the RCP does not:
+
+1. **OpenThread stack + border-router daemon** — runs the
+   full Thread stack and the OpenThread Border Router daemon
+   (otbr-agent) against the RCP over Spinel. Provides IPv6
+   connectivity between the Thread mesh and the home IP
+   network, service registration (SRP), and service discovery
+   (mDNS) delegation.
+2. **Serial link driver** — the UART (or SPI) device node,
+   baud/flow-control configuration, and the Spinel/HDLC
+   framing on the host side. The device node path is a
+   bring-up fact (record it when the module lands); this
+   contract does not invent one.
+3. **Dataset provisioning** — generates and stores the Thread
+   network dataset (network key, PAN ID, channel, mesh-local
+   prefix). The dataset MUST be freshly generated per hub —
+   never ship the example/default dataset (community reports
+   note the ESP-IDF `ot_br` example's default network key
+   ships with every copy of ESP-IDF — secondary-reported, re-
+   verify against the example before relying on it; the rule
+   stands regardless: never ship an example dataset). Dataset storage lives with the hub
+   credential store (see the SH5 token-audit note in the
+   growth backlog).
+4. **RCP firmware update** — flashes RCP firmware to the C6
+   via RESET/BOOT on first boot and on update, mirroring the
+   esp-thread-br flow (RCP image included in the host image
+   and flashed to the RCP on first boot). RCP firmware is
+   signed like any other firmware the hub ships (foundation
+   signing story; a bitstream/firmware-blob distinction does
+   not apply — the RCP image is code).
+5. **Watchdog + recovery** — detects a dead Spinel link
+   (§8) and recovers it without operator action where
+   possible.
+6. **Matter controller** — commissions and controls Matter
+   devices over the Thread mesh (§6). The controller
+   implementation on the Linux host (connectedhomeip
+   chip-tool lineage vs an EoS-native controller) is an
+   implementation decision, NOT pinned here — no controller
+   exists in the org today, and this contract does not invent
+   one.
+7. **Zigbee bridge (first mode)** — the hub/coordinator story
+   (§7). The C6 is the Zigbee radio candidate; the coordinator
+   software runs on the host.
+
+What the host does NOT do: run the 802.15.4 MAC/PHY (that is
+the RCP's job), or speak to Thread devices except through
+the RCP and the border router.
+
+## 6. Commissioning path
+
+The commissioning sequence is the spec §5 sequence (PASE →
+attestation → NOC → CASE, BLE bearer first), with the radio
+leg now named:
+
+1. **BLE PASE bearer (gated):** the BLE bearer is the plan's
+   first bearer, but the SH1 audit (eNet #9) answered that
+   eos BLE is declarations-only — no GATT API, no PASE bearer
+   on real hardware. Real-hardware Matter commissioning over
+   BLE is therefore BLOCKED on the eos BLE backend + GATT API
+   + nrf52 BSP (spec §8, BLE PASE bearer row). This contract
+   does not unblock it and does not claim otherwise.
+2. **Sim path (exists today):** the H4 sim (EoSim, landed
+   2026-11-10) walks commissioning in simulation
+   (`commission_device` scenario). The SH9 bring-up
+   acceptance tests (§9) are written so the sim path can
+   carry them until hardware exists.
+3. **Thread join:** once PASE completes, the device joins the
+   Thread mesh through this border router: dataset
+   provisioning (§5.3.3), mesh attach, SRP registration,
+   then CASE session establishment with the Matter
+   controller on the host.
+4. **DAC / attestation:** requirements only (spec §5) —
+   provisioning + certificate storage is the eSec CY1
+   co-design, still pending (spec §8, BLOCKED). The radio
+   bring-up does not depend on DAC; commissioning of
+   production devices does.
+5. **Credential sharing:** Thread credentials are shared to
+   the commissioner's phone per Thread 1.4 credential
+   sharing (the H4 sim models this shape). The exact
+   sharing UI is a hub-app concern, not this contract's.
+
+## 7. Zigbee bridge — the second radio role
+
+The C6 is also the Zigbee bridge bearer (spec §2, hub/
+coordinator first mode; §8.2 pin scope). What this contract
+does and does not say:
+
+- **Said:** the C6's 802.15.4 radio is the shared radio for
+  Thread and Zigbee; the hub/coordinator story keeps the
+  Zigbee coordinator software on the host and the radio on
+  the C6, mirroring the Thread RCP split. One radio, two
+  protocols — time-shared, never simultaneous on the same
+  channel.
+- **NOT said (unverified):** that the C6 Zigbee coordinator
+  firmware, its coexistence with the Thread RCP role on one
+  chip, or the channel/time-share policy are solved. The
+  esp-thread-br docs mention a Zigbee Gateway sub-board in
+  their Ethernet variant, which suggests a Zigbee gateway
+  shape exists in that ecosystem — but that shape was NOT
+  read first-party for this slice, and no Zigbee coordinator
+  behavior is asserted here. The Zigbee-on-C6 validation
+  (coordinator firmware source, Thread/Zigbee time-share,
+  channel plan) is an open follow-up, recorded here rather
+  than claimed.
+
+## 8. Failure modes and fallback
+
+| Failure | Detection | Fallback / safe state |
+|---|---|---|
+| Spinel link dead (UART/SPI silent) | Host daemon heartbeat / Spinel timeout | Host resets the C6 via RESET pin, re-attaches; if re-attach fails after N retries (N set at implementation), hub reports the Thread mesh DOWN and stops advertising the border router — it does not pretend the mesh is up |
+| RCP firmware mismatch (host expects a newer RCP image) | Version handshake at attach | Host re-flashes the RCP via BOOT mode (§5.3.4); if flashing fails, hub stays in "radio unavailable" state — no Thread service is offered |
+| Host daemon crash (otbr-agent down) | Process supervisor / systemd | Restart the daemon; re-attach to the RCP; re-form or re-attach to the existing dataset (never silently generate a new dataset — a new dataset orphans every commissioned device) |
+| Thread mesh partition (devices unreachable) | Mesh map / SRP expiry (H4 sim models the shape) | Hub reports affected devices unreachable; no synthesized state, no fabricated readings — the hub app shows "offline", never a stale value presented as live |
+| Dataset loss (host storage failure) | Dataset load failure at boot | Hub refuses to form a new mesh automatically; operator re-provisioning is required. Forming a fresh network silently would orphan commissioned devices |
+| C6 hardware fault (radio unresponsive after reset) | RCP attach failure after reset + re-flash attempt | Hub reports radio fault; Thread + Zigbee legs down; Wi-Fi/Ethernet legs unaffected; the failure is logged with the RCP firmware version and link parameters for diagnosis |
+| Power loss mid-flash (RCP update interrupted) | Boot-mode check on next attach | C6 download mode + re-flash from the host image; the host image always carries a known-good RCP image for exactly this case |
+
+Safe-state rule for the whole hub, carried from the gap map:
+no synthesized data, no control output from a stale reading,
+no silent re-provisioning. A hub that cannot reach its mesh
+says so.
+
+## 9. Acceptance criteria — what "brought up" means
+
+The radio is brought up when ALL of the following are
+observable — in sim first (H4), on hardware when the module
+lands. Each criterion names its observable, not a feeling:
+
+1. **RCP attach:** the host daemon reports the RCP firmware
+   version and Spinel protocol version on attach; the link
+   survives 24 h of idle + traffic without a reset.
+2. **Dataset formed:** a freshly generated dataset (never the
+   example default) is stored; the mesh-local prefix is
+   reachable from the host (`ping6` to the mesh-local
+   address succeeds through the border router).
+3. **Device join:** a Thread end device (ESP32-H2 Matter end
+   device in the self-check set, or the H4 sim device)
+   joins the mesh, registers via SRP, and appears in the
+   mesh map.
+4. **Cross-network reachability:** an IPv6 host on the home
+   LAN reaches the joined device through the border router,
+   and the device reaches the LAN host — bi-directional, not
+   one-way.
+5. **Matter commissioning (sim now, hardware when the BLE
+   bearer exists):** the H4 `commission_device` scenario
+   passes against this contract's dataset shape; on hardware,
+   a Matter-over-Thread device commissions via the §6 path
+   once the BLE bearer unblocks.
+6. **RCP update:** the host re-flashes the C6 RCP firmware
+   via RESET/BOOT and re-attaches with no physical access.
+7. **Failure drill:** killing the Spinel link recovers via
+   §8 (reset + re-attach) with the mesh re-forming and
+   previously commissioned devices re-attaching — no silent
+   new dataset, no orphaned devices.
+8. **Zigbee (follow-up, not a gate):** §7 validation lands as
+   its own slice; the Thread bring-up above is NOT gated on
+   it.
+
+Until criterion 5 runs on hardware, the honest status is
+"brought up in sim, hardware bring-up pending" — the sim
+leg (H4) is real, the hardware leg is not yet run.
+
+## 10. Alternative evaluated — the single-SoC C6 hub
+
+The alternative: run the whole hub on one ESP32-C6 — full
+OpenThread stack + border router on the C6 itself
+(`esp-idf/examples/openthread/ot_br`, native 802.15.4 radio,
+Wi-Fi/Thread coexistence on by default for the C6), with the
+C6 as the hub. This is a real, demonstrated shape: ESPHome
+2026.11.0 ships an experimental single-chip ESP32 Thread
+border router, and community builds pair Matter devices
+through it in Home Assistant. It was evaluated honestly and
+is NOT the default. Gains and losses:
+
+**What it gains**
+
+- One chip instead of two: lower BOM, simpler hardware,
+  no host↔RCP serial link to wire or debug.
+- Proven quickly: `ot_br` is an in-tree ESP-IDF example;
+  ESPHome's experimental OTBR shows the shape works for
+  small networks.
+- No Linux host needed for the radio leg at all.
+
+**What it loses**
+
+- **The RF path is shared.** The C6 has one radio: Wi-Fi
+  and Thread take turns and cannot both receive at the same
+  moment. The `ot_br` README is reported to recommend two
+  chips (a Wi-Fi SoC running `ot_br` plus an H2 RCP) —
+  secondary-reported via a community build report; re-verify
+  against the README at implementation — and Espressif does
+  not recommend the single-chip shape for production or
+  larger networks (secondary-reported community experience,
+  consistent with the first-party two-chip recommendation —
+  the "not for production" wording itself is secondary and
+  is labelled as such).
+- **The hub stops being a hub.** The eHub-Pro is defined by
+  its Linux host: GbE, the Matter controller, the hub app,
+  the MQTT cloud chain, 2 GB of RAM for local analytics
+  (spec §1, §4, §7). A C6 has no Ethernet, and no room for a
+  Matter controller + hub app + cloud chain alongside a
+  Thread stack. The single-SoC shape is a border router, not
+  a household Matter controller + bridge + app.
+- **The certification path changes.** The SH7 pin inherits
+  certification through the C6 as a radio platform; a
+  single-SoC C6 hub would need its own Matter controller
+  certification story, which does not exist in this program.
+- **The Zigbee leg gets harder, not easier.** One radio
+  already time-shares Thread and Zigbee in the RCP split;
+  adding Wi-Fi to the same radio is a third time-share
+  claimant on one RF path.
+
+**Decision:** the RCP split stays the default. The
+single-SoC C6 hub is recorded as a legitimate fallback for
+a minimal border-router-only product — if a future product
+needs only a Thread border router with no Matter controller,
+no hub app, and no cloud chain, the `ot_br` shape is the
+starting point, not this contract. It is not the eHub-Pro.
+
+## 11. Sources and unverified list
+
+**Read first-party for this slice (2026-11-23)**
+
+- ESP-IDF Programming Guide v6.1.1, OpenThread — ESP32-C6
+  (docs.espressif.com): RCP mode on ESP32-H2/C6; transport
+  SPI or UART, SPI recommended for latency; `ot_br` example
+  and `esp_openthread_border_router_init()`.
+- ESP Thread BR docs, Build and Run (docs.espressif.com,
+  latest): recommended ESP-IDF v5.5.6; RCP image from
+  `ot_rcp`; default UART0 460800 baud; RCP flashed on first
+  boot; basic_thread_border_router example.
+- esp-thread-br README (Espressif, via GitHub raw):
+  official ESP Thread Border Router SDK; two-SoC Wi-Fi
+  design; UART + SPI, RESET/BOOT for RCP update, 3-wire PTA;
+  `ot_br` example recommended for standalone modules.
+- OpenThread co-processor designs (openthread.io): RCP
+  keeps only a minimal MAC layer on the radio; host ↔ RCP
+  via Spinel; Spinel ships at `src/lib/spinel`.
+- eNet spec at live master `f3be912e` (post-#20):
+  §8.2 C6 pin, §8 gap map, §5 commissioning caveats.
+
+**Carried from the spec (already first-party-verified
+there, not re-read here)**
+
+- Matter 1.6.1 (CSA 23-27349, Board-accepted 2026-09-16);
+  Thread 1.4 (Thread Group, Sep 4, 2024); BR-certification-
+  only rule in force since Jan 1, 2026.
+
+**Secondary-reported (labelled, not asserted as fact)**
+
+- ESPHome 2026.11.0 experimental single-chip ESP32 OTBR
+  (ESP32-C5/C6 native, external-RCP mode hung in soak) —
+  from the 2026-11-20 research brief, first-party ESPHome
+  notes cited there.
+- "Espressif doesn't recommend single-chip for production
+  or larger networks" — community build reports; consistent
+  with the first-party two-chip recommendation in the
+  `ot_br` README, but the production wording itself is
+  secondary.
+
+**Unverified — explicitly not claimed**
+
+- OpenThread release version to pin (rides with ESP-IDF;
+  pin at implementation).
+- Host-side otbr-agent release and packaging on the i.MX
+  8M Mini (implementation decision).
+- Matter controller implementation on the Linux host
+  (chip-tool lineage vs EoS-native; no controller exists
+  in the org today).
+- Zigbee coordinator firmware on the C6, Thread/Zigbee
+  time-share, and channel plan (§7 follow-up).
+- Any certification record for the ESP32-C6 in this hub
+  role (none cited; none asserted — SH7 pin inherits, it
+  does not certify).
+- UART vs SPI final choice for the hub module (UART first
+  for bring-up, SPI preferred for latency; pick at module
+  time).
+- The hub module itself: part number, antenna, USB vs
+  direct-UART/SPI wiring to the i.MX 8M Mini, power — all
+  TBD at module specification (ePhysicalAI-PCB-Hardware-Designs).
+
+## 12. Must NOT be claimed (checklist, part of this contract)
+
+This contract claims NONE of the following: a Matter stack;
+a Thread stack on hardware; a Zigbee stack; a BLE PASE
+bearer on hardware; any certification (Matter, Thread, or
+otherwise); esp-thread-br running on the i.MX host; a pinned
+OpenThread or otbr-agent version; a Matter controller
+implementation; a hub module part number; any "supports
+Matter/Thread" shipped language. The radio is contracted,
+not built. The next slice is the module specification
+(ePhysicalAI-PCB-Hardware-Designs) + host daemon bring-up — not a claim that either
+exists.
+
+— av_mando
+
+# === docs/ehub-pro-voice-split.md ===
+
+# eHub-Pro voice split scoping (H6)
+
+Status: scoping 2026-11-24 (H6, growth backlog; smart-home-iot domain step).
+Home repo: eNet (home-systems track owner). Voice surface owner: eVera.
+Refs: eNet #7 (#7 stays open across the track's slices by design);
+`docs/home-systems-plan.md` §3.1 (the distinction this scopes);
+`docs/ehub-pro-spec.md` (hub spec); `docs/ehub-pro-c6-radio-bringup.md`
+(SH9, eNet #22 — see open dependency below). No Alexa endpoint is
+proposed by this document. Nothing here is `shipped` or `supported`.
+
+## 1. The split, in one paragraph
+
+Voice reaches an eHub-Pro home through two **distinct surfaces that must
+not be conflated**: a **Matter-local** surface, where commands and talk-back
+stay on the home network inside the Matter fabric, and an **Alexa Smart
+Home Skill** surface, where a voice request travels through Amazon's cloud
+to an endpoint the org hosts. The first is a protocol task that rides the
+Matter lane the track is already building. The second is a product and
+operations commitment — a hosted service, an account-linking story, and a
+certification relationship — and it is **not decided here**.
+
+## 2. Surface A — Matter-local
+
+| Question | Answer |
+|---|---|
+| Transport | Local Matter fabric: Thread mesh (802.15.4) via the hub radio + home IP (GbE / Wi-Fi 6) to the controller. Device control is Matter CASE-session traffic on the LAN. Camera talk-back is WebRTC between browser and camera (see §4). |
+| Auth | Matter fabric credentials: PASE commissioning, attestation, NOC, CASE. No Amazon account, no OAuth, no vendor cloud credential. |
+| On-device vs cloud | On-device / on-LAN. The hub (i.MX 8M Mini host + ESP32-C6 RCP radio, per SH9) runs the Matter controller and border router; nothing leaves the home for a command to execute. |
+| What the org operates | Nothing beyond the hub software itself. No hosted service, no account system. |
+| What it requires | The SH9 radio row (open dependency, §5); the Matter controller on the hub host; the Matter 1.6.1 pin (spec §3); a Matter server recent enough for the device classes used (HA's own caveat for cameras, §4). |
+| What it is for | Controlling EoS Matter devices from any Matter controller (Alexa included, as a fabric member — no skill, no cloud endpoint), and talking back through Matter cameras/doorbells. |
+
+## 3. Surface B — Alexa Smart Home Skill endpoint (cloud)
+
+| Question | Answer |
+|---|---|
+| Transport | User speaks to an Alexa device → Amazon cloud (wake-word + NLU in Amazon's cloud) → Alexa directive over HTTPS to a Smart Home Skill endpoint the org hosts → endpoint drives the hub/devices. The voice path leaves the home by design. |
+| Auth | Amazon account linking (OAuth) between the user's Alexa account and the org's account system, plus Alexa skill certification. The org becomes an identity provider for its users. |
+| On-device vs cloud | Cloud. The hub is a downstream actuator of a cloud decision; if the endpoint or the internet is down, voice stops even though the devices and the LAN are fine. |
+| What the org operates | A hosted API-layer service (uptime, scaling, security patching, incident response), an account-linking service, and the Alexa certification relationship. This is an operations commitment with a recurring cost, not a one-time protocol task. |
+| What it requires | A product decision (is Alexa voice a product the org ships?), a hosted-service design, account-linking + data-handling story, Alexa certification, and eSec Controls 7–9 capability scoping for any voice tool the MCP layer exposes (voice commands must be capability-scoped; MCP never exposes raw mic audio). |
+| What it is for | Voice control for users who speak to Alexa as their primary interface, including commands the Matter-local surface cannot express — at the price of the cloud dependency. |
+
+## 4. Live reference: Home Assistant 2026.11 two-way audio — a Labs preview, not a shipped surface
+
+**Correction recorded here:** the scoping brief for this step described
+HA 2026.11 two-way audio as "shipped, not Labs". That is wrong. Verified
+against the first-party source — Home Assistant release notes 2026.11,
+"2026.11: A lot in store!", 2026-11-04
+(https://www.home-assistant.io/blog/2026/11/04/release-202611/, §"Talk
+back through your cameras") — two-way audio is **"a new Labs preview
+feature"**, enabled in Settings > System > Labs. It is live and usable,
+but it is explicitly a preview, and this document treats it as such.
+
+What the release notes establish (first-party, read 2026-11-24):
+
+- Matter 1.5 cameras appear in Home Assistant with live video and
+  snapshots, streamed with WebRTC directly between browser and camera.
+- The Labs two-way-audio preview adds a talk button to the live stream,
+  so you can talk to whoever is near the camera or doorbell.
+- At launch it covers Matter cameras and Reolink (RTSP only — RTMP/FLV
+  cannot carry audio back to the camera).
+- Browsers allow microphone access only over a secure connection, so
+  two-way audio works over HTTPS for now; the HA apps over HTTP are
+  still in progress.
+- Matter cameras need a Matter server recent enough to support them.
+
+What this reference is, and is not, for the eHub-Pro:
+
+- **It is** the live Matter-local talk-back reference: a concrete,
+  shipping-in-preview demonstration that local talk-back to a Matter
+  camera works over WebRTC with no vendor cloud in the audio path.
+  The hub's doorbell/camera talk-back should be judged against this
+  shape (local WebRTC audio, HTTPS-gated browser mic, preview-grade
+  maturity).
+- **It is not** a voice-command reference. Talk-back is push-to-talk
+  audio to a person near a camera; it is not a voice assistant that
+  parses commands. Matter defines no general voice-command cluster
+  for arbitrary commands, and this document claims none. Do not cite
+  HA two-way audio as evidence that "Matter does voice commands".
+- **It is not** a stable surface to build a committed feature on yet:
+  Labs-preview status means the feature can change shape or
+  requirements. The bundle may prototype against it; it may not
+  promise it.
+
+## 5. Open dependency: eNet #22 (SH9 radio bring-up) is still open
+
+At writing time (2026-11-24) eNet #22 — the SH9 ESP32-C6 hub-radio
+bring-up contract, `docs/ehub-pro-c6-radio-bringup.md` — is **open, not
+merged** (head `loop/2026-11-23-sh9-c6-radio` @ `09e808b1`). The
+bring-up doc exists only on that PR branch, not on master. This scoping
+therefore:
+
+- asserts **nothing** from #22's contents as merged fact;
+- scopes **around** it: Surface A's bearer is the Thread mesh the SH9
+  contract will define (RCP split: ESP32-C6 radio, i.MX 8M Mini host,
+  Spinel link — as proposed on the PR branch), and the spec §8 gap-map
+  radio row moves OPEN → PARTIAL only when #22 merges;
+- stays valid either way: if #22's radio split changes at review, only
+  §2's "what it requires" row changes, not the surface distinction.
+
+The bundle's pipeline position is unchanged by this scoping: on #22's
+merge, smart-home-iot moves gap-mapped → building.
+
+## 6. What eVera has today (dependency read, now verified)
+
+H6's backlog dependency was a read of `eVera/mobile/src/services/voice.ts`.
+Read live on eVera master (blob `afb8f3cf`, 3,553 bytes): it is a
+**phone-local** speech service — speech-to-text via
+`@react-native-voice/voice` and text-to-speech via `react-native-tts`,
+with a native microphone permission request. It is the on-device voice
+surface for the eVera mobile app. It contains **no** hub path, **no**
+Matter path, and **no** Alexa/Skill path. Consequence for this split:
+the eVera voice surface and the eHub-Pro voice surfaces are separate
+pieces that will need a defined meeting point (which surface answers a
+spoken command, on which device) — that meeting point is a later slice,
+not this scoping.
+
+## 7. Seam + journey stage
+
+Seam 6 — voice that only works via one vendor's cloud is a shipping
+dependency. Stage 6 (integrating/shipping): a hub that ships with only
+the Skill surface ships with a cloud dependency its buyers did not ask
+for; a hub that ships the Matter-local surface first keeps voice working
+when the internet does not. Scoping the split now is what lets the
+bundle build the local surface first and treat the Skill as a separate,
+later, explicitly-decided commitment.
+
+## 8. Explicitly NOT decided
+
+- **No Alexa endpoint is proposed or approved.** Building a Skill
+  endpoint, hosting it, and certifying it is a product/operations
+  decision for Aswin, not a consequence of this scoping.
+- **No voice-assistant / NLU choice.** No wake-word engine, no
+  on-device NLU, no cloud NLU provider is selected. HA two-way audio
+  is a talk-back reference only (§4), not an NLU selection.
+- **No hub microphone hardware.** Whether the hub itself listens
+  (mic array on the hub) or voice arrives via phones, speakers, and
+  cameras is undecided; §6's eVera phone-local service is the only
+  listening surface that exists today.
+- **No Matter voice-command story.** None is claimed; if a future
+  Matter release defines one, that is a new scoping input, not an
+  assumption here.
+- **No MCP voice-tool contract.** Voice tools under eSec Controls 7–9
+  are named as the layer where they belong (§3), but no tool shapes,
+  capability names, or permission model are specified here.
+- **No HA dependency.** Home Assistant is a reference implementation
+  for talk-back, not a bundle dependency; the hub does not require HA.
+
+## 9. Next slices (not commitments)
+
+1. On #22's merge: re-confirm §2's "what it requires" row against the
+   merged radio contract (one-line check, no new doc).
+2. Matter-local talk-back prototype against the HA 2026.11 Labs
+   preview shape (WebRTC audio to a Matter camera/doorbell) — only
+   after the bundle has a hub and a camera to talk through.
+3. Skill-endpoint decision input for Aswin (hosting shape, account
+   linking, cost) — only when a device exists that Alexa cannot
+   already reach locally (plan §3.1's own trigger).
+
+— av_mando
+
+# === docs/ehub-pro-agent-surface.md ===
+
+# eHub-Pro agent surface — vendor MCP server over a self-hosted cloud (SH12)
+
+**Status:** design note (2026-12-02). Scopes how an agent reaches the
+eHub-Pro hub's own devices — the shape of the surface only, not the
+implementation and not the cloud vendor.
+
+Pattern: Espressif RainMaker Neo (open-sourced Aug 2026, Apache 2.0):
+a vendor MCP server deployed with the backend, the assistant acting
+only within the signed-in user's permissions. Adapted here to the hub
+and to the org's self-hosted direction.
+
+## Where this sits
+
+- Layer: MCP. The server wraps the hub's device-control API — the
+  hub's own Matter/Thread/Zigbee control surface underneath. The MCP
+  server is a client of that API, not a second control plane.
+- Relation to the bridge lane: the bridge lane
+  ([`mcp-bridge-evaluation.md`](mcp-bridge-evaluation.md),
+  [`mcp-bridge-trial-plan.md`](mcp-bridge-trial-plan.md)) puts
+  *protocols* behind MCP — mcp2mqtt first. This server is different:
+  it puts the *hub's own devices* behind MCP, through the vendor
+  cloud the hub already talks to. The two meet at the gateway.
+- Seam: integrating/shipping + after shipping. No agent surface
+  exists for the hub today; the bridge lane covers protocol bridges,
+  not the hub's own devices.
+
+## Tool set — five tools, Neo-narrow
+
+Mirror Neo's five-tool narrowness. The server exposes exactly:
+
+| Tool | Does | Does not do |
+|---|---|---|
+| `list_devices` | List the signed-in user's devices, with current state | — |
+| `list_groups` | List the user's groups/rooms | — |
+| `set_params` | Set a device parameter (on/off, level, mode) | Add, remove, or rename devices |
+| `list_schedules` | List schedules on the user's devices | Report past usage |
+| `set_schedule` | Create/update a schedule | — |
+
+Rules carried over from Neo: the assistant acts only within the
+signed-in user's permissions — a device the user cannot see is a
+device the tool cannot touch. No tool adds, removes, or renames
+devices, changes groups, or reports past usage; those stay in the
+hub app / admin surface. Commissioning is out of scope: Matter
+commissioning stays on the BLE/PASE bearer
+([`ble-commissioning-audit.md`](ble-commissioning-audit.md)). The
+agent surface never commissions; it only operates commissioned
+devices.
+
+## Auth model — per-user permissions
+
+- Identity: the signed-in user, not the hub. The cloud holds the
+  user-to-device permission map; the hub enforces the same map
+  locally for Matter-local control
+  ([`ehub-pro-voice-split.md`](ehub-pro-voice-split.md)).
+- Hub-local vs cloud identity: the hub knows devices by fabric
+  identity (Matter fabric, Thread network, Zigbee coordinator);
+  the cloud knows them by user account. The mapping lives in the
+  cloud, and the hub must keep operating without the cloud for
+  local control — the cloud is a remote surface, not the hub's brain.
+- Credential isolation follows the bridge lane's broker rule: the
+  server holds cloud credentials; the agent never does.
+
+## Self-hosted cloud choice — no default pick
+
+Neo is AWS serverless in the user's own account. This note does NOT
+pick AWS by default. The choice is between the org's self-hosted
+gateway direction (Klavis Strata selected 2026-10-05, not yet stood
+up — the server deploys beside the gateway, credentials stay in org
+infrastructure) and Neo's AWS-serverless reference, the latter only
+if the self-hosted gateway cannot carry the hub's cloud workload,
+and then as a deliberate vendor choice, not a default. Either way
+the server is deployed with the backend it serves — never as a
+third-party service holding user credentials.
+
+## Dependency — CY1 DAC provisioning (noted, not solved)
+
+Device identity for the cloud's per-user permission model depends on
+CY1 (DAC provisioning): the cloud cannot attribute a device to a
+user until the device carries a provisioned identity. CY1 is blocked
+on CY5 (PQC readiness). Noted here; not designed here.
+
+## What this note does NOT decide
+
+- Implementation: language, framework, or server code.
+- Cloud vendor: AWS or self-hosted is a separate decision (above).
+- The hub device-control API itself: that is the API layer's job;
+  this server is its MCP wrapper.
+- Schedule semantics beyond Neo's: what a schedule may drive is the device-control API's contract, not this note's.
+
+## Dependencies
+
+- SH9 C6 bring-up contract (landed, eNet #22, 2026-11-24).
+- Target lock: Matter 1.6.1 / Thread 1.4 ([`ehub-pro-spec.md`](ehub-pro-spec.md) §3).
+- mcp2mqtt bridge trial — the bridge lane this server sits beside.
+- CY1 DAC provisioning — device identity for per-user permissions.
+
+## Cross-references
+
+- [`mcp-bridge-evaluation.md`](mcp-bridge-evaluation.md) · [`mcp-bridge-trial-plan.md`](mcp-bridge-trial-plan.md) — the bridge lane.
+- [`ehub-pro-spec.md`](ehub-pro-spec.md) · [`ehub-pro-c6-radio-bringup.md`](ehub-pro-c6-radio-bringup.md) · [`ble-commissioning-audit.md`](ble-commissioning-audit.md) · [`ehub-pro-voice-split.md`](ehub-pro-voice-split.md) — spec, SH9 contract, commissioning, local vs cloud split.
+
+# === docs/ehub-pro-closure-eval.md ===
+
+# eHub-Pro: Matter Closure device type evaluation (SH11)
+
+Status: evaluation note, 2026-12-05. Growth-backlog item SH11
+(`growth-backlog.md`, SH3 follow-on). Home: eNet (spec §8 device-type
+surface). Refs: eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §8),
+eNet #7 (bundle tracker, stays open by design).
+
+Verdict, in one line: **adopt Closure as a candidate controller surface
+(Closure Controller 0x023E) for third-party garage doors, gates, and
+roof windows; do NOT add a Closure end device to the eHub-Pro cast.**
+No hardware, no new commissioning flow, no version change follows from
+this evaluation. It has no CY1 dependency and makes no claim that
+depends on CY1 (still held).
+
+## 1. What changed (verified, first-party)
+
+- **Home Assistant 2026.12.0, stable 2 Dec 2026**: "Matter now supports
+  the new closure devices from Matter 1.5, like garage doors, gates,
+  and roof windows, as covers." The same release ships a redesigned
+  cover dialog (a drawing of the cover type, with Open / Stop / Close
+  buttons) and, for Matter cameras, night-vision on/off/auto. Source:
+  Home Assistant release notes 2026.12,
+  `home-assistant.io/blog/2026/12/02/release-202612` (Matter bullet
+  under "Noteworthy improvements to existing integrations"; cover
+  dialog under "A cover dialog you can grab").
+- **Backward-incompatible change in the same release** (same source,
+  "Backward-incompatible changes"): "Matter covers of type shutter,
+  projector screen or unknown used the `awning` device class. Shutters
+  now use `shutter`, and the other types no longer have a device
+  class. If you use the device class in automations, templates or
+  dashboards, update them." Any eHub-Pro hub-app or automation surface
+  that filters Matter covers by device class must expect this; the
+  spec's hub-app queue item (§4, §7) inherits the note.
+- **Matter 1.5 is the revision that defines Closure.** The definition
+  below is read from the CSA Matter Device Library Specification
+  v1.5.1, document 23-27351, Board-accepted 2026-03-16 (first-party,
+  `csa-iot.org/wp-content/uploads/2026/03/23-27351-009_Matter-1.5.1-Device-Library-Specification.pdf`).
+  Matter 1.6.1 remains the standing eHub-Pro target lock (spec §3);
+  nothing in this evaluation claims a 1.7 feature, and no 1.7 claim is
+  made anywhere in it.
+
+## 2. What Closure is (CSA Device Library 1.5.1, §8.5–§8.7)
+
+A Closure "is an element that seals an opening (such as a window,
+door, cabinet, wall, facade, ceiling, or roof)". It is a **composed**
+device type: it MAY contain one or more Closure Panel device types on
+separate child endpoints. Common characteristics live in the Closure
+Control cluster; moving parts / physical aspects are exposed with the
+Closure Dimension cluster.
+
+| Device type | ID | Rev | Class | Mandatory clusters (server unless noted) |
+|---|---|---|---|---|
+| Closure | 0x0230 | 1 | Simple, Endpoint | Identify 0x0003 (M, server); Closure Control 0x0104 (M, server) |
+| Closure Panel | 0x0231 | 1 | Simple, Endpoint | Closure Dimension 0x0105 (M, server) |
+| Closure Controller | 0x023E | 1 | Simple, Endpoint | Closure Control 0x0104 (M, **client**); Closure Dimension 0x0105 (O, client); Identify 0x0003 (O, client); Groups 0x0004 (O, client) |
+
+Points that matter for the hub, all from the same Device Library read:
+
+- **Window Covering 0x0102 is excluded in revision 1.** On a Closure
+  endpoint it "SHALL NOT be present"; the same exclusion applies to
+  Closure Panel endpoints. The restriction exists to prevent conflicts
+  with non-standard implementations until data-dependency language is
+  defined. A Closure is therefore NOT a Window Covering with a new
+  label — it is a new model with its own clusters. Any controller
+  that today drives a garage door through the Window Covering cluster
+  is driving a different device type, and keeps working as that type
+  (see §3).
+- **Two control levels** (Device Library §8.7.1): basic level through
+  the Closure Control cluster — commands `MoveTo()` / `Calibrate()`,
+  states Running / Stopped / Disengaged — for simple controllers such
+  as wall switches; advanced level through the Closure Dimension
+  cluster — commands `SetTarget()` / `Step()`, positioning and
+  limits — for an application with a UI. A hub controller that only
+  implements the basic level can open / stop / close and calibrate,
+  but cannot do fine positioning.
+- **Semantic tags are mandatory and namespaced.** A Closure endpoint
+  SHALL carry exactly one tag from the Closure namespace (0x44) in
+  the Descriptor cluster TagList to identify the type of closure
+  device, and SHALL NOT carry any tag from the ClosurePanel namespace
+  (0x45); a Closure Panel carries exactly one tag from 0x45 and none
+  from 0x44. The Device Library names "Window", "Covering", and
+  "Cabinet" as examples.
+- **Optional composition:** a Closure MAY be composed with a Door
+  Lock (0x000A), an On/Off Light (superset rules apply), or Closure
+  Panels. A gate with an integrated lock, or a closure with a light,
+  is therefore expressible without a second device.
+- **UNVERIFIED in this read:** the exact semantic-tag *values* for
+  "garage door" and "gate" inside namespace 0x44. The Device Library
+  defines the namespace and the exactly-one-tag rule; the tag-value
+  table lives in the Core Specification, which was not read for this
+  slice. Do not pin a tag value for a garage door or a gate until
+  that read happens. (The HA release notes describe garage doors,
+  gates, and roof windows as the products; that is platform
+  behaviour, not a tag-value pin.)
+
+## 3. What it means for eHub-Pro
+
+- **No cast device is a closure.** The eHub-Pro datasheet product
+  family, read live for this slice
+  (`eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
+  v1.0, 2026-06-03), is eThermostat, eDoorbell, eCamera-Home, and
+  eSpeaker-AI — no garage door, gate, roof window, blind, or shutter
+  hardware. The backlog's Stage-1 note ("Closure implies gate/garage
+  actuation hardware") therefore applies only to a *future* cast
+  device, not to this hub. No new hardware is implied by Closure
+  itself, and none is proposed here.
+- **The hub-side change is controller surface, not an end device.**
+  eHub-Pro as Matter controller should implement **Closure
+  Controller 0x023E** — client of Closure Control 0x0104, optionally
+  client of Closure Dimension 0x0105 — so that third-party Closure
+  devices commissioned through the hub appear in Home Assistant
+  2026.12+ as covers with the new dialog. The basic level (open /
+  stop / close / calibrate) is the minimum useful controller; the
+  advanced level (positioning / limits) is a follow-on.
+- **Existing garage-door products are unaffected.** Devices already
+  on the market keep the device type their makers chose (on/off,
+  door lock, window covering, or plug-in unit) unless a firmware
+  update moves them to the Closure model; HA 2026.12 changes only
+  how devices using the new types are presented. Third-party
+  coverage reports that, as of 3 Dec 2026, no model in the CSA's
+  public device ledger lists the Matter 1.5 closure device type —
+  **third-party report, not first-party verified** — which is
+  consistent with Closure being groundwork for devices that come
+  next rather than a type with shipping products today. The
+  recommendation below is sized for that reality: controller surface
+  now, no end-device work until products exist.
+- **Commissioning is unchanged.** Closure changes device-type
+  semantics, not PASE / attestation / NOC / CASE. A Closure end
+  device commissions like any other Matter device, over the spec §5
+  flow (BLE bearer first, per plan §2 step 1). No new commissioning
+  bearer, no DAC/CY1 change, and no new dependency on the held CY1
+  co-design follows from Closure. This evaluation is deliberately
+  CY1-independent.
+
+## 4. Recommendation
+
+1. **Add a candidate row to spec §8** (device-type surface, follow-on
+   slice, not this doc): Closure Controller 0x023E, status candidate,
+   home eNet. The row records the controller surface only; the cast
+   (§1, §4) is unchanged.
+2. **Sequence it after the Matter stack exists.** Spec §8 records the
+   Matter stack row as OPEN (no stack shipped). Closure control is a
+   client-cluster addition on top of a working controller, not a
+   first slice. Rough size once the controller exists: **S** (spec
+   row + Closure Control client, basic level; advanced level a
+   second S). No size is claimed for the Matter stack itself.
+3. **Home repo per piece:** eNet — spec §8 row and this evaluation
+   (this doc); eos / eNet — Closure Control client implementation
+   when the Matter stack lands; EoSim — a closure commissioning /
+   control sim scenario as a later slice (the H4 Thread
+   border-router + Matter commissioning sim is the pattern).
+4. **Safety note (judgment, not a cited claim):** garage doors and
+   gates are safety-relevant actuation — a moving panel that can
+   injure or trap. The Device Library read for this slice states no
+   safety requirements. Any future eHub-Pro *end-device* work in
+   this category needs a safety review (obstruction handling,
+   calibration, fail-safe state) before it is specified. A
+   controller-only surface, as recommended here, does not create
+   that obligation; it only issues the commands a certified device
+   already implements.
+5. **Do not build a Closure end device** (garage/gate hardware, or a
+   cast addition) until a named product exists in the CSA ledger and
+   a cast decision is taken. That decision is a future slice, not
+   this one.
+
+## 5. What it does NOT change (non-goals)
+
+- Target versions: Matter 1.6.1 / Thread 1.4 target lock (spec §3)
+  stands; no 1.7 claim is made.
+- Certification: no Matter certification is claimed for any type, per
+  the SH11 backlog rule and spec §10. A controller-surface row is a
+  design target, not a certified claim.
+- Cast, hub hardware (NXP i.MX 8M Mini), radio pin (ESP32-C6, §8.2),
+  Thread border router, Zigbee bridge, voice split (§9), cloud chain
+  (§7): all unchanged.
+- Commissioning flow (§5) and DAC / CY1: unchanged; this evaluation
+  has no CY1 dependency.
+- Spec §8.1 doorbell/camera UNKNOWN: **not resolved by this slice.**
+  Side observation for a follow-on, not a pin: the Device Library
+  1.5.1 read (via the nRF Connect SDK data-model table, which
+  reproduces Device Library descriptions) now lists Camera, Video
+  Doorbell, Audio Doorbell, Doorbell, Chime, and Intercom device
+  types. Their cluster tables still need a direct Device Library
+  read before anything is pinned for eDoorbell / eCamera-Home.
+
+## 6. Sources
+
+| Claim | Source (first-party unless noted) |
+|---|---|
+| HA 2026.12.0 stable 2 Dec 2026; Matter closure devices as covers; cover dialog; camera night vision | Home Assistant release notes 2026.12, `home-assistant.io/blog/2026/12/02/release-202612` |
+| Matter cover device-class change (shutter → `shutter`; projector screen / unknown → none) | Same release notes, "Backward-incompatible changes" |
+| Closure 0x0230 / Panel 0x0231 / Controller 0x023E; mandatory clusters; Window Covering exclusion rev 1; two control levels; semantic-tag namespaces 0x44 / 0x45; optional Door Lock / On/Off Light composition | CSA Matter Device Library Specification v1.5.1, doc 23-27351, Board-accepted 2026-03-16, §8.5–§8.7 |
+| eHub-Pro cast has no closure hardware | eHub-Pro product datasheet, `eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05) |
+| Matter 1.6.1 / Thread 1.4 target lock; spec §8 gap map; §8.1 cluster pins | eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §3, §8, §8.1) |
+| No CSA-ledger model lists the 1.5 closure type as of 3 Dec 2026 | **Third-party report, not first-party verified** (matterhome.io coverage of HA 2026.12) — used only to size the recommendation, not as a pin |
+| Tag values for "garage door" / "gate" in namespace 0x44 | **UNVERIFIED** — tag-value table lives in the Core Specification, not read in this slice |
+
+— av_mando
+
+# === docs/ehub-pro-child-nightvision-eval.md ===
+
+# eHub-Pro: HA 2026.12 child devices + Matter camera night-vision controls evaluation (SH13)
+
+Status: evaluation note, 2026-12-06. Growth-backlog item SH11
+(`growth-backlog.md`, SH3 follow-on; remainder of the SH11 evidence
+line, backlog:954). Home: eNet (spec §8 device-type surface). Refs:
+eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §8, §8.1), eNet #7
+(bundle tracker, stays open by design), SH11
+([ehub-pro-closure-eval.md](ehub-pro-closure-eval.md), eNet #27).
+
+Verdict, in one line: **adopt child-device presentation for
+third-party multi-outlet Matter devices as controller surface, and
+adopt Camera 0x0142 as the candidate Matter device type for
+eCamera-Home (with Video Doorbell 0x0143 as the candidate for
+eDoorbell); treat Matter camera night-vision on/off/auto as a
+controller-surface candidate pending the Application Cluster read.**
+No new cast device, no hardware, no new commissioning flow, no
+version change follows from this evaluation. It has no CY1
+dependency and makes no claim that depends on CY1 (still held).
+
+## 1. What changed (verified, first-party)
+
+- **Home Assistant 2026.12.0, stable 2 Dec 2026** (last release of
+  2026): Matter devices that expose the same kind of outlet on
+  several endpoints — "such as the sockets of a multi-socket smart
+  plug" — are now represented as **separate child devices when the
+  device names them, with semantic tags or a known label**. Source:
+  Home Assistant release notes 2026.12,
+  `home-assistant.io/blog/2026/12/02/release-202612`
+  ("Backward-incompatible changes", Matter bullet).
+- **What the split does, same source:** previously all non-bridged
+  endpoints of a node were collapsed onto a single device and the
+  duplicated entities were disambiguated with a numeric or label
+  suffix, e.g. `Switch (top)` and `Switch (bottom)`. Each such
+  outlet now becomes its own child device of the main device, named
+  e.g. `Top`, `Bottom`, or `Channel 1`, and its entities drop the
+  suffix. Existing entity IDs are preserved and keep working in
+  automations, scripts, and dashboards; targeting the main device
+  still controls all of its child devices.
+- **Scope of the split, same source:** "Only On/Off Plug-in Unit
+  endpoints (outlets and relays) that appear on more than one
+  endpoint of the same device, and that the device names, are
+  split." When the device reports per-outlet power and energy
+  through a separate measurement endpoint linked by Power Topology,
+  those sensors move to the outlet's child device too and lose
+  their numeric suffix. "Multi-button remotes, bridged devices and
+  composed appliances are unchanged, apart from the parts of a split
+  outlet, which go to its child device."
+- **Night vision, same source** ("Noteworthy improvements to
+  existing integrations", Matter bullet): "Matter cameras that
+  support it, like the Aqara Camera Hub G350, can switch night
+  vision on, off, or to auto." The same release notes record that
+  2026.11 (4 Nov) already added Matter camera two-way audio.
+- **Same pattern on other transports, same source (context, not
+  this slice's subject):** HomeKit accessories with more than one
+  outlet or light of the same kind now get a child device per
+  outlet/light, and Zigbee devices with several identical outputs
+  (multi-gang switches and relays, power strips, dual dimmers and
+  cover modules, dual plugs and dual valves) now get a child device
+  per output. The child-device presentation is a platform-wide
+  2026.12 change; the Matter leg is the one this evaluation pins.
+
+## 2. What the spec says (CSA Device Library 1.5.1, §5.1, §16)
+
+The definitions below are read from the CSA Matter Device Library
+Specification v1.5.1, document 23-27351, Board-accepted 2026-03-16
+(first-party,
+`csa-iot.org/wp-content/uploads/2026/03/23-27351-009_Matter-1.5.1-Device-Library-Specification.pdf`).
+Matter 1.6.1 remains the standing eHub-Pro target lock (spec §3);
+nothing in this evaluation claims a 1.7 feature, and no 1.7 claim is
+made anywhere in it.
+
+### 2.1 Multi-outlet: On/Off Plug-in Unit 0x010A (§5.1)
+
+| Device type | ID | Rev | Class | Mandatory clusters (server unless noted) |
+|---|---|---|---|---|
+| On/Off Plug-in Unit | 0x010A | 4 | Simple, Endpoint | Identify 0x0003 (M); Groups 0x0004 (M); On/Off 0x0006 (M); Scenes Management 0x0062 (M) |
+| Dimmable Plug-In Unit | 0x010B | 5 | Simple, Endpoint | Identify 0x0003 (M); Groups 0x0004 (M); On/Off 0x0006 (M); Level Control 0x0008 (M); Scenes Management 0x0062 (M) |
+| Mounted On/Off Control | 0x010F | 2 | Simple, Endpoint | Same cluster set as 0x010A; superset of On/Off Plug-in Unit |
+
+Points that matter for the hub, all from the same Device Library read:
+
+- **A multi-socket plug is several endpoints of one node, not a
+  new device type.** The Device Library defines no "multi-outlet"
+  device type. A multi-socket smart plug is a node whose endpoints
+  each carry On/Off Plug-in Unit 0x010A (or Dimmable 0x010B); the
+  child-device presentation is the platform's way of showing those
+  endpoints, not a Matter type the hub must implement. There is
+  therefore no device-type row to add for child devices — the
+  candidate surface is the hub's presentation of third-party
+  0x010A endpoints, and the hub must surface the **device's own**
+  outlet names (semantic tags or a known label); unnamed endpoints
+  stay collapsed, per the HA notes.
+- **Mounted vs plug-in is a superset distinction, not a second
+  type to track.** Mounted On/Off Control 0x010F (added Matter
+  1.4) has identical cluster requirements to 0x010A and is marked
+  its superset; permanently mounted load controllers SHALL use
+  0x010F, plug-in units 0x010A. A client that meets a pre-1.4
+  mounted unit may see 0x010A with revision 3 or lower; the
+  Device Library gives a revision heuristic to tell them apart.
+  A hub controller reads the DeviceTypeList, it does not need to
+  guess.
+- **Level Control is optional on 0x010A, mandatory on 0x010B.**
+  On 0x010A the Level Control cluster 0x0008 is optional and, if
+  present, SHALL NOT affect the actual level except through
+  on/off commands. A child-device outlet that reports a level is
+  a dimmable unit (0x010B), not a plain outlet.
+
+### 2.2 Cameras: Camera 0x0142 and its composites (§16.1–§16.6)
+
+| Device type | ID | Rev | Class | Mandatory clusters (server unless noted) |
+|---|---|---|---|---|
+| Camera | 0x0142 | 1 | Simple, Endpoint | Camera AV Stream Management 0x0551 (M); WebRTC Transport Provider 0x0553 (M); WebRTC Transport Requestor 0x0554 (M) |
+| Video Doorbell | 0x0143 | 1 | Simple, Endpoint | Composed of Camera 0x0142 (M) + Doorbell 0x0148 (M) |
+| Audio Doorbell | 0x0141 | 2 | Simple, Endpoint | Identify 0x0003 (M); Switch 0x003B (M); Camera AV Stream Management 0x0551 (M) |
+| Intercom | 0x0140 | 2 | Simple, Endpoint | Camera AV Stream Management 0x0551 (M); WebRTC Transport Provider 0x0553 (M); WebRTC Transport Requestor 0x0554 (M) |
+| Floodlight Camera | 0x0144 | 1 | Simple, Endpoint | Composed of On/Off Light (min 1, M) + Camera 0x0142 (1, M) |
+| Snapshot Camera | §16.6 | 1 | Simple, Endpoint | Snapshot-only camera; cluster table per §16.6 (not pinned here) |
+
+Points that matter for the hub, all from the same Device Library read:
+
+- **A Camera device "provides interfaces for controlling and
+  transporting captured media, such as Audio, Video or
+  Snapshots"** (§16.1). Its element requirements pin the Camera AV
+  Stream Management 0x0551 features Video, Audio, and Snapshot all
+  mandatory (M), and the Zone Management 0x0550 feature
+  TwoDimensionalCartesianZone mandatory (M). Optional clusters:
+  Push AV Stream Transport 0x0555, Camera AV Settings User Level
+  Management 0x0552, Zone Management 0x0550, Occupancy Sensing
+  0x0406, Identify 0x0003.
+- **A camera MAY compose with other device types on different
+  endpoints** (§16.1.4), and a camera that does optical-sensor
+  occupancy detection MAY expose it via an Occupancy Sensing
+  cluster on the primary endpoint — but SHALL NOT add the
+  Occupancy Sensor device type to that endpoint's DeviceTypeList.
+  An independent occupancy sensor goes on a child endpoint as
+  Occupancy Sensor 0x0107. Endpoint composition, including child
+  endpoints, is therefore already the Device Library's own model
+  for cameras — the HA child-device presentation and the Matter
+  composition model are two views of the same endpoints, not two
+  different things.
+- **Night vision is NOT pinned in the Device Library 1.5.1
+  read.** A text search of the document returns no match for
+  "NightVision" or "Night Vision", and the Camera element
+  requirements (§16.1.7) list only Video / Audio / Snapshot
+  features for 0x0551. The night-vision feature and its
+  attributes live in the **Application Cluster Specification**
+  (Camera AV Stream Management 0x0551), which was not read for
+  this slice. **UNVERIFIED in this read:** which cluster
+  attribute or feature the HA on/off/auto control maps to, and
+  whether it is a standardised feature or a vendor extension the
+  platform surfaces. Do not pin a night-vision attribute, command,
+  or enum value until that cluster-spec read happens.
+- **Third-party pointer only, not a pin:** public device telemetry
+  for the Aqara Camera Hub G350 (matter-survey.org, third-party)
+  lists a NightVision feature on its Camera AV Stream Management
+  cluster with a `NightVisionUsesInfrared` attribute. That is
+  consistent with the HA notes naming the G350 as the example
+  camera, but it is device telemetry, not a first-party spec read
+  — used here only to say the cluster-spec read is likely to find
+  a real feature, not to pin it.
+
+## 3. What it means for eHub-Pro
+
+- **No cast device is a multi-outlet plug.** The eHub-Pro datasheet
+  product family, read live for SH11
+  (`eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
+  v1.0, 2026-06-03), is eThermostat, eDoorbell, eCamera-Home, and
+  eSpeaker-AI — no smart plug, power strip, or multi-gang switch
+  hardware. Child devices therefore imply no new cast hardware.
+  The hub-side change is controller presentation, not an end
+  device: a third-party multi-socket plug commissioned through
+  the hub appears in Home Assistant 2026.12+ as one main device
+  with a child device per named outlet, and targeting the main
+  device still controls all of them.
+- **The hub-app queue item inherits a naming note.** The spec's
+  hub-app queue item (§4, §7) must expect that displayed names
+  for split outlets are now built from the child device's name
+  (e.g. `Top`, `Bottom Kettle`) instead of the main device's, and
+  that device-based grouping or per-entity customisations on those
+  entities may need review after the update — the same class of
+  note SH11 recorded for the Matter cover device-class change.
+  Entity IDs are preserved, so automations, scripts, and
+  dashboards keep working.
+- **Spec §8.1 UNKNOWN is now partially answered — type
+  existence, not the pin.** The spec §8.1 blocker ("read the
+  Matter 1.6.1 Device Library for camera/doorbell device types
+  before pinning anything") was written against the R1.1 read,
+  which found no Camera or Doorbell type at all. The 1.5.1 read
+  in this slice finds Camera 0x0142, Video Doorbell 0x0143,
+  Audio Doorbell 0x0141, Doorbell 0x0148, Intercom 0x0140, and
+  Floodlight Camera 0x0144 — so the "does the type exist" half of
+  the UNKNOWN is closed for both eCamera-Home and eDoorbell. The
+  "pin it against 1.6.1" half is still open: the target lock is
+  Matter 1.6.1 and the 1.6.1 Device Library re-read has not
+  happened. This doc records candidate types from 1.5.1; it does
+  not move the §8.1 pin itself.
+- **eCamera-Home is already in the cast, so the camera half is a
+  type pin, not a cast decision.** The spec cast (§1) lists
+  eCamera-Home as a Wi-Fi 6 indoor camera end device. Its Matter
+  device type was UNKNOWN; it is now candidate Camera 0x0142.
+  Night vision is a capability of that camera, not a new device
+  type: the hub as Matter controller would issue night-vision
+  mode (on / off / auto) through the Camera AV Stream Management
+  client once the cluster-spec read pins the attribute — a
+  follow-on slice, not this one.
+- **Commissioning is unchanged.** Child devices change
+  presentation, not PASE / attestation / NOC / CASE; night vision
+  changes a camera control, not commissioning. A multi-outlet
+  plug or a camera commissions like any other Matter device, over
+  the spec §5 flow. No new commissioning bearer, no DAC/CY1
+  change, and no new dependency on the held CY1 co-design follows
+  from either half of this slice. This evaluation is deliberately
+  CY1-independent.
+
+## 4. Recommendation
+
+1. **Add candidate rows to spec §8** (device-type surface,
+   follow-on slice, not this doc): Camera 0x0142, status
+   candidate, for eCamera-Home; Video Doorbell 0x0143, status
+   candidate, for eDoorbell; and a child-device presentation note
+   for third-party On/Off Plug-in Unit 0x010A endpoints (no new
+   type row — presentation only). The rows record controller
+   surface and cast types; the cast (§1, §4) is otherwise
+   unchanged.
+2. **Sequence it after the Matter stack exists.** Spec §8 records
+   the Matter stack row as OPEN (no stack shipped). Camera
+   control (WebRTC 0x0553/0x0554 client + Camera AV Stream
+   Management 0x0551 client) and child-device presentation are
+   client-surface additions on top of a working controller, not
+   first slices. Rough size once the controller exists: **S**
+   (spec rows + child-device presentation + night-vision mode
+   client after the cluster-spec read). No size is claimed for
+   the Matter stack itself.
+3. **Follow-on read before any night-vision code:** read the
+   Matter 1.5.1 Application Cluster Specification for the Camera
+   AV Stream Management 0x0551 NightVision feature and its
+   control attribute, and the Matter 1.6.1 Device Library for the
+   §8.1 pin. Until both reads land, night vision stays a
+   candidate control, not a pinned attribute.
+4. **Home repo per piece:** eNet — spec §8 rows and this
+   evaluation (this doc); eos / eNet — Camera AV Stream
+   Management + WebRTC client implementation when the Matter
+   stack lands; EoSim — a multi-outlet plug commissioning /
+   child-device sim scenario as a later slice (the H4 Thread
+   border-router + Matter commissioning sim is the pattern).
+5. **Privacy note (judgment, not a cited claim):** cameras are
+   privacy-relevant — night vision changes what is recorded in
+   the dark. The Device Library read for this slice states no
+   privacy requirements. A controller-only surface, as
+   recommended here, only issues the mode a certified device
+   already implements; any future eCamera-Home recording,
+   storage, or retention work needs its own privacy review before
+   it is specified. Do not build a recording or cloud-upload
+   surface on the back of this evaluation.
+6. **Do not build a multi-outlet plug end device** (smart-plug /
+   power-strip hardware, or a cast addition) until a named product
+   need exists and a cast decision is taken. That decision is a
+   future slice, not this one.
+
+## 5. What it does NOT change (non-goals)
+
+- Target versions: Matter 1.6.1 / Thread 1.4 target lock (spec §3)
+  stands; no 1.7 claim is made.
+- Certification: no Matter certification is claimed for any type,
+  per the SH11 backlog rule and spec §10. Candidate rows are
+  design targets, not certified claims.
+- Cast, hub hardware (NXP i.MX 8M Mini), radio pin (ESP32-C6,
+  §8.2), Thread border router, Zigbee bridge, voice split (§9),
+  cloud chain (§7): all unchanged.
+- Commissioning flow (§5) and DAC / CY1: unchanged; this
+  evaluation has no CY1 dependency.
+- Spec §8.1 doorbell/camera UNKNOWN: **partially answered by
+  this slice** (type existence confirmed from Device Library
+  1.5.1 — see §3), but the 1.6.1 Device Library re-read for the
+  pin itself is still open. The UNKNOWN is not closed until
+  that re-read lands.
+
+## 6. Sources
+
+| Claim | Source (first-party unless noted) |
+|---|---|
+| HA 2026.12.0 stable 2 Dec 2026; Matter child devices for multi-outlet products; scope (On/Off Plug-in Unit only, named endpoints only); entity-ID preservation; main-device control still controls children | Home Assistant release notes 2026.12, `home-assistant.io/blog/2026/12/02/release-202612` ("Backward-incompatible changes", Matter bullet) |
+| HA 2026.12 Matter camera night vision on/off/auto; Aqara Camera Hub G350 as example; 2026.11 Matter camera two-way audio | Same release notes ("Noteworthy improvements to existing integrations", Matter bullet) |
+| HA 2026.12 child devices on HomeKit and Zigbee (context) | Same release notes ("Backward-incompatible changes", HomeKit / Zigbee bullets) |
+| On/Off Plug-in Unit 0x010A / Dimmable 0x010B / Mounted On/Off Control 0x010F; mandatory clusters; superset + revision heuristic | CSA Matter Device Library Specification v1.5.1, doc 23-27351, Board-accepted 2026-03-16, §5.1–§5.3 |
+| Camera 0x0142 / Video Doorbell 0x0143 / Audio Doorbell 0x0141 / Intercom 0x0140 / Floodlight Camera 0x0144; mandatory clusters; Video/Audio/Snapshot features M; camera endpoint composition incl. child endpoints | Same Device Library, §16.1–§16.6 |
+| eHub-Pro cast has no multi-outlet plug hardware; eCamera-Home is a Wi-Fi 6 indoor camera end device | eHub-Pro product datasheet, `eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05, SH11) |
+| Matter 1.6.1 / Thread 1.4 target lock; spec §8 gap map; §8.1 cluster pins + UNKNOWN | eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §3, §8, §8.1) |
+| G350 NightVision feature + NightVisionUsesInfrared attribute | **Third-party telemetry, not first-party verified** (matter-survey.org device page) — pointer only, not a pin |
+| Night-vision cluster attribute / command / enum mapping | **UNVERIFIED** — lives in the Application Cluster Specification (Camera AV Stream Management 0x0551), not read in this slice; the Device Library 1.5.1 contains no "NightVision" / "Night Vision" text |
+
+— av_mando
+
+# === docs/ocpp-target-decision.md ===
+
+# OCPP target decision (ev-charging lane)
+
+Status: decision note, 2026-11-01 (Sunday consolidation, morning domain
+step: ev-charging). Home repo: eNet (protocol track). Companion docs:
+`docs/home-systems-plan.md` (Matter/Thread home-systems track),
+`docs/ehub-pro-spec.md` (eHub-Pro Specify-stage spec). Hardware source
+of truth for the BMS: the eBMS-100A datasheet + BOM in
+eCAD-Hardware-Products (`eEnergy_CAD_Design/battery_products/`).
+
+Seam served: Stage 6 (integrating/shipping) primarily, Stage 3
+(building) via the EV2 contract. A charger built to the wrong OCPP
+major version is an integration product that cannot talk to its
+ecosystem; this decision exists before any charger code so inertia
+does not pick a version by accident.
+
+## 1. Decision
+
+- **OCPP 2.0.1 is the floor.** Any charger work in this org targets
+  OCPP 2.0.1 at minimum.
+- **OCPP 2.1 is the forward target.** 2.1 is the version new work
+  grows toward; it is not a v1 claim for anything.
+- **OCPP 1.6 is excluded from the target, not deferred.** 1.6 and
+  2.0.1 are not compatible with each other, so "support 1.6 for now"
+  is not a stepping stone to 2.x — it is a different, incompatible
+  implementation.
+
+Ground (first-party anchor): the Open Charge Alliance protocol page
+(openchargealliance.org/protocols/open-charge-point-protocol, read
+2026-11-01). Three versions are available. OCPP 2.0.1 was released in
+2020 and its Edition 3 was approved as IEC standard IEC 63584 in
+2024. OCPP 2.1 was released in 2025, builds on 2.0.1 with all 2.0.1
+application logic kept compatible, and adds: ISO 15118-20 support
+with bidirectional power transfer, a bidirectional-charging
+functional block (V2X), a DER control block, improved smart charging,
+extended transaction options (fixed costs/energy/time, resume after
+forced reboot), battery swapping, local cost calculation, and new
+authorisation options (prepaid cards, ad-hoc payment, secure dynamic
+QR codes).
+
+## 2. Boundary statement (three boundaries, not one blur)
+
+- **OCPP = charger ↔ CSMS.** The protocol between a charge point and
+  its Charging Station Management System. This is the surface EV1
+  decides.
+- **OCPI = roaming.** Roaming between charge-point operators and
+  mobility service providers is OCPI's job, not OCPP's. This note
+  does not decide OCPI.
+- **ISO 15118 = vehicle link.** The vehicle-to-charger link
+  (including the ISO 15118-20 support that OCPP 2.1 carries) is a
+  separate surface from OCPP itself. This note records the
+  relationship; it does not specify the vehicle link.
+
+Blurring these three into "the charging protocol" is how a BMS
+datasheet ends up described as a charging stack. It is not one.
+
+## 3. What exists today (honest inventory)
+
+- **eBMS-100A BMS package** (eCAD-Hardware-Products,
+  `eEnergy_CAD_Design/battery_products/`): product datasheet + BOM,
+  STM32G474 + LTC6813 cell monitoring + active balancing, CAN FD
+  (plus SMBus / RS-485 / BLE per the datasheet comms line). A
+  battery management system. Not a charger.
+- **`eos/products/ev.h` product-profile header.** A profile header,
+  not an implementation. Its existence is not EV-charging support.
+- **eBMS-100A's peer role in the automotive lane.** The automotive
+  eVCU-Pro use case (selected 2026-10-31) already consumes the BMS
+  as a peer device on its CAN FD vehicle network. That peer role and
+  this lane's charger-controller role consume the SAME BMS contract
+  (EV2) — one contract, not two.
+- **No charger. No EVSE controller. No OCPP code. No CSMS.** None
+  of these exists anywhere in the charging-relevant repos today.
+  The site's ev-charging entry bundles three products under one
+  reference name (BMS + 10 kWh pack + 22 kW motor drive); the
+  package on disk is the BMS. Any sentence implying otherwise is
+  wrong.
+
+## 4. Sequencing
+
+1. **EV1 (this note)** — version + boundary decision.
+2. **EV2 (shared BMS contract)** — the CAN FD surface (pack state,
+   pack limits, fault signalling, contactor/inhibit commands) written
+   once, consumed by both the automotive and charging lanes, with
+   the safe-state table as a Specify-stage deliverable. EV2 must not
+   define a second CAN dialect.
+3. **EV3 (charger-side gap map)** — charger power stage, EVSE
+   controller, and CSMS surface as three separately-gated pieces.
+4. **Any charger code** — only after EV1–EV3. No OCPP code before
+   EV1; no charger hardware before EV3.
+
+The CSMS transport story waits on eos tracker #199 Slice 3 (the MQTT
+cloud leg): the depot chain is cells → BMS → CAN FD → charger
+controller → OCPP/CSMS → fleet visibility → charge-session
+analytics, and the cloud leg runs over the eos MQTT chain.
+
+## 5. Selected use case this decision serves
+
+ev-charging, selected 2026-11-01 (roster step, register pointer
+6 → 7): **eBMS-100A as the battery guardian of a depot charging
+post.** The 100 A BMS (STM32G474 + LTC6813 + active balancing)
+watches a 10 kWh eLiPack pack, reports pack state and limits over
+CAN FD to a charger controller, and the charger — speaking OCPP
+2.0.1 to its CSMS, with 2.1's DER/bidirectional blocks as a
+documented forward target, not a v1 claim — runs a managed charging
+session (authorise → charge under a CSMS charging profile → meter →
+stop), with safe state on any BMS fault (contactor open / charge
+inhibit; the exact table is a Specify-stage deliverable shared with
+the automotive lane). Board class: constrained MCU for the BMS; the
+charger controller's MCU is TBD at Specify stage and is not assumed
+to be the same chip.
+
+## 6. Open verification tasks (questions, NOT asserted facts)
+
+(a) OCPP 2.1 Edition 2 / IEC 63584-210:2025 / EN IEC 63584-210:2026 —
+secondary-reported (2026 guides disagree on the 2026 layer); re-verify
+against OCA/IEC primary text before any committed doc cites those
+numbers. (b) NEVI OCPP 2.0.1 mandate (23 CFR Part 680) —
+secondary-reported; re-verify against the CFR text before citing it
+as a funding floor. (c) OCPP 1.6 WebSocket security exposure —
+secondary (US DOE / Idaho National Laboratory via a secondary guide);
+a security argument, not a design input, until read first-party.
+(d) The site note's 22 kW motor-drive identity — no matching named
+product was found in the BMS datasheet; reconcile at Specify stage.
+(e) Which standards attach to which product — the site lists IEC
+62619 / UL 1973 / IEC 62477-1 while the datasheet family adds IEC
+62933 / IEC 62368-1; a single "ev-charging compliance" claim would be
+wrong for all five products. Resolve per product at Specify stage.
+
+## 7. Non-claims box (explicit)
+
+No OCPP implementation. No charger hardware. No EVSE controller.
+No CSMS. No certification of any kind — IEC 62619, UL 1973, and
+IEC 62477-1 are targets, not achievements. No "EoS supports EV
+charging" on the basis of `ev.h`. No Edition-2 / IEC 63584-210
+numbers, no NEVI citation as fact, no 1.6 security claim as
+first-party fact. This note decides a version and a boundary; it
+ships no charging capability.
+
+# === docs/ev8-afir-decision-ev3-gapmap.md ===
+
+# EV8 decision + EV3 charger-side gap map (ev-charging lane)
+
+Status: decision + gap map, 2026-12-10 (cycle-4 roster step,
+ev-charging). Home repo: eNet (protocol surfaces). Companion:
+`docs/ocpp-target-decision.md` (EV1, merged as eNet #8) — this note
+consumes its §4 sequencing and §5 use case; it does not revise EV1's
+version decision (OCPP 2.0.1 floor, 2.1 forward target, 1.6 excluded).
+
+Seam served: Stage 1 (choosing hardware — the decision fixes the
+charger controller's scope before any silicon is picked) and Stage 3
+(building — no charger code before the three charger-side pieces are
+separately gated), with Stage 6 (integrating/shipping) as the risk
+the date gate creates. This note ships no charging capability.
+
+## 0. Live premises (re-verified 2026-12-10)
+
+- Code search: `OCPP` = 1 hit in eNet (`docs/ocpp-target-decision.md`
+  only), 0 hits in eos. `15118` = 1 hit in eNet (same doc). There is
+  still no OCPP code, no vehicle-link code, no EVSE controller, and
+  no CSMS anywhere in the lane.
+- eBMS-100A datasheet (eCAD-Hardware-Products,
+  `eEnergy_CAD_Design/battery_products/product_datasheet.md`, blob
+  `2b7b21ec`, 1,032 B, v1.0 2026-06-03, Design Phase) is unchanged:
+  STM32G474 + LTC6813, 12–96 V, CAN FD / SMBus / RS-485 / BLE. It is
+  a BMS datasheet. No charger hardware exists today.
+- The use case (EV1 §5, register): eBMS-100A as battery guardian of a
+  depot charging post — the BMS watches a 10 kWh eLiPack pack and
+  reports pack state/limits over CAN FD to a charger controller that
+  speaks OCPP 2.0.1 to its CSMS. The "vehicle" in this demonstrator
+  is a stationary pack behind a BMS, not a road vehicle presenting
+  an EVCC to a charge point.
+- CSMS transport remains held: eos #268 (MQTT slice 3) is still open
+  (verified live 2026-12-10), and the MQTT multi-look hold stands.
+  Contract-first, transport later — unchanged by this note.
+
+## 1. EV8 decision: ISO 15118-20 vehicle link is OUT of scope for the depot demonstrator
+
+**Decision: out of scope.** The depot demonstrator has no ISO
+15118-20 vehicle link, no Plug & Charge, and no EVCC/SECC surface.
+EV6 (ISO 15118-20 survey + Plug & Charge trust note) is therefore
+deferred, not executed, until a trigger in §1.3 fires.
+
+### 1.1 Why — the demonstrator has no vehicle to link to
+
+ISO 15118 is the vehicle↔charger link (EV1 §2 boundary). This
+demonstrator's energy sink is the eLiPack pack, reached through the
+BMS over CAN FD under the EV2 contract. There is no road vehicle, no
+charge inlet, no EVCC, and no payment/identity event for Plug &
+Charge to authenticate. Adding a vehicle link would mean inventing
+a second, vehicle-facing product inside a battery-guardian
+demonstrator — scope the use case never selected. The charger
+controller's upstream interface is EV2 (CAN FD); its downstream
+interface is OCPP to the CSMS. Nothing in the selected chain speaks
+15118.
+
+### 1.2 Why now — the 1 Jan 2027 date gate has no verification path
+
+- AFIR (EU) 2025/656 is reported (secondary, convergent — not read
+  first-party in this lane) to require ISO 15118-20 capability at
+  in-scope recharging points from **1 Jan 2027**, 22 days from this
+  note. This demonstrator is not a public recharging point and this
+  note makes no claim about AFIR's legal scope; the date matters
+  because it is the point after which a vehicle-facing variant
+  could no longer treat 15118-20 as optional.
+- CharIN's 28 Apr 2026 position (secondary, convergent) reports **no
+  AC EVSE certification scheme**, fewer than 10 labs, and AC
+  conformance test cases **not before late 2027**. So even if the
+  vehicle link were pulled into scope today, there is no
+  certification or conformance path by which this org could verify
+  an AC 15118-20 implementation against the 1 Jan 2027 date. A
+  mandate with no test path is a shipping risk, not a work item:
+  building toward it now would produce unverifiable code and an
+  unclaimable result.
+- The US parallel points the same way for a demonstrator: 23 CFR
+  §680.108(a) (read first-party 2026-11-26) requires ISO 15118-2
+  with hardware capable of 15118-20 + Plug and Charge for
+  NEVI-funded chargers — a funding condition on public chargers,
+  not a requirement this depot demonstrator carries, and not one it
+  could evidence today.
+
+Conclusion: deferring is not falling behind a deadline; it is
+refusing to spend the lane's next slice on a surface the use case
+does not have and cannot verify. The effort goes to EV4 instead
+(§3), where a contract can actually be written and tested.
+
+### 1.3 Reopen triggers (any one reopens EV8 and un-defers EV6)
+
+1. The use case changes to a vehicle-facing charge point (a road
+   vehicle with an EVCC is the energy sink), public or fleet.
+2. A certification/conformance path for AC 15118-20 actually opens
+   (CharIN scheme + published AC test cases), making the surface
+   verifiable.
+3. A funding or customer requirement (AFIR-scoped deployment, NEVI,
+   or a named customer) attaches 15118-20 to a product this org
+   intends to ship.
+4. OCPP 2.1 work starts in earnest (2.1 carries 15118-20 and
+   bidirectional transfer) — the vehicle link then re-enters as part
+   of that decision, evaluated upstream-first (e.g. LF Energy
+   EVerest as a candidate to evaluate, not adopt — EV6's note).
+
+Until then: no 15118 code, no Plug & Charge claim, no AFIR-readiness
+claim, and the charger controller is not specified with a
+vehicle-link interface "just in case" — an unpopulated SECC-shaped
+hole is still scope.
+
+## 2. EV3 gap map: three separately-gated pieces
+
+The charger side is three pieces, gated separately. No piece's gate
+passing implies another's; no charger code before its own gate.
+Today all three are absent (§0).
+
+### 2.1 Power stage (the charger hardware)
+
+- **Exists today:** nothing. No charger, no power-stage design, no
+  BOM line. The eBMS-100A datasheet covers the BMS only; the pack is
+  48 V / 10 kWh (eLiPack-10kWh row), BMS range 12–96 V.
+- **Gap:** topology and rating (AC-fed vs DC-fed depot post, charge
+  power, isolation), metering point, contactor/inhibit actuation
+  path from the BMS safe state, thermal and protection design, and
+  which standards attach to *this* product (EV1 §6(e) is still open:
+  IEC 62619 / UL 1973 / IEC 62477-1 / IEC 62933 / IEC 62368-1 attach
+  per product, not to "ev-charging" as a blur).
+- **Gate to build:** a Specify-stage spec in ePhysicalAI-PCB-Hardware-Designs
+  naming rating, topology, metering, safe-state actuation, and the
+  per-product standards list — consuming EV2's safe-state table.
+  Until then, no power-stage claim of any kind.
+- **Home:** ePhysicalAI-PCB-Hardware-Designs (hardware consequence in the BOM).
+
+### 2.2 EVSE controller (the charge-point controller)
+
+- **Exists today:** nothing. No controller board, no firmware, no
+  session state machine.
+- **Gap:** session lifecycle (authorise → charge under a CSMS
+  charging profile → meter → stop, per EV1 §5), EV2 consumption
+  (pack state/limits in, contactor-open / charge-inhibit out),
+  local fallback behaviour when the CSMS link is down, and the
+  controller's compute/networking needs (Ethernet/Wi-Fi/cellular
+  bearer is undecided).
+- **MCU: TBD at Specify — explicitly not assumed to be the BMS's
+  STM32G474.** The BMS chip was chosen for cell monitoring and motor-
+  control-grade ADCs; the controller's load is protocol stacks
+  (OCPP client, TLS for Security Profile 2, networking), which may
+  want a different class entirely (including a Linux-capable part).
+  Inheriting the G474 by proximity is how the wrong silicon gets
+  locked in before EV4 sizes the stack.
+- **Gate to build:** EV4's contract (§3) landed, so the controller
+  is built against a written OCPP surface; EV2's contract landed,
+  so its upstream interface is written too; MCU/bearer decision
+  recorded at Specify. Simulation first (EV5) before hardware.
+- **Home:** eNet (protocol surfaces) + eos (controller profile, if
+  EoS-hosted) + ePhysicalAI-PCB-Hardware-Designs (board, at Specify).
+
+### 2.3 CSMS surface (charger ↔ management system)
+
+- **Exists today:** nothing — no OCPP code in eNet or eos (§0), no
+  CSMS, no mock CSMS.
+- **Gap:** the OCPP 2.0.1 device model for this charge point, the
+  Security Profile 2 client behaviour (TLS, certificate handling),
+  the message subset the depot session actually uses, and the
+  transport that carries it.
+- **Gate to build:** EV4 contract first (device model + SP2 client
+  contract, message subset pinned). **Transport stays held on the
+  MQTT multi-look** (eos #268 open, §0): the contract is written
+  transport-aware but no CSMS bearer is committed, and no interop
+  claim is made, until the multi-look clears and a transport lands.
+  OCPP 2.1 remains the forward target only — no 2.1 certification
+  programme exists to claim against, and none is claimed.
+- **Home:** eNet.
+
+## 3. Sequencing after this note
+
+1. **EV4 next:** OCPP 2.0.1 device-model + Security Profile 2 client
+   contract in eNet (size M). Contract-first; transport held (§2.3).
+2. **EV5 follows EV4's message set:** depot charge-session simulator
+   (BMS + charger controller + mock CSMS) in EoSim — the session is
+   testable before any charger hardware exists.
+3. **EV2** remains the upstream gate for the controller (§2.2) and is
+   shared with the automotive lane — one BMS contract, not two.
+4. **EV6 deferred** under EV8 (§1.3 triggers). **Power stage** waits
+   on its Specify spec (§2.1); nothing here authorises charger
+   hardware.
+5. Stage stays **selected**: this note is a decision + gap map, not
+   a Specify spec and not a bundle. The chain (BMS → CAN FD →
+   charger controller → OCPP/CSMS → depot visibility → session
+   analytics) is not walkable until EV4/EV5 land at minimum.
+
+## 4. Non-claims box (explicit)
+
+No OCPP implementation. No ISO 15118-20 support. No Plug & Charge.
+No AFIR compliance or readiness. No NEVI compliance. No charger
+hardware, no EVSE controller, no CSMS. No certification of any kind.
+AFIR and CharIN dates above are secondary-convergent as recorded in
+the lane's research; §680.108 is the only first-party regulatory
+read cited. This note decides scope and maps gaps; it certifies
+nothing and ships no charging capability.
 
 — av_mando
