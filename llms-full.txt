@@ -641,12 +641,13 @@ commits to a dual-stack story:
 - **Interference testing in EoSim** — simulate the mixed-band environment
   before it is built (pairs with the M5Stack SX1262 radio platform def).
 
-## Watch: Apple Oct 13
+## Open follow-up: Apple's October 13 event
 
-Apple's Oct-13 home-hub event is expected to cover smart-home hardware and
-LG-built Thread/Matter accessories. If Apple ships Thread as the default
-home radio, the **Thread Border Router story becomes table stakes** for any
-eNet smart-home positioning. Revisit this doc after the event.
+This plan was to be revisited after Apple's home event of 2026-10-13. The
+event has passed, and its outcome has not been checked against Apple's own
+pages or recorded here. The question to answer: do the products announced
+there act as Thread border routers? If they do, the **Thread Border Router
+story becomes table stakes** for any eNet smart-home positioning.
 
 # === docs/tsn-ethercat-lane.md ===
 
@@ -667,7 +668,8 @@ Two October 2026 boards make this lane concrete instead of aspirational:
   board carries both the TSN endpoint and the EtherCAT master story,
   plus the motor it would drive.
 - **Upbeat Bluemag Pi** -- SiFive E3 (flight-critical) + E2 (AI/system)
-  RISC-V flight controller with onboard AI, demoing at CEATEC Oct 13-16.
+  RISC-V flight controller with onboard AI, announced for CEATEC,
+  October 2026.
   Onboard-AI flight control needs deterministic comms between the
   real-time core and the AI core -- exactly the TSN use case.
 
@@ -689,11 +691,12 @@ until an endpoint ships.
 
 ## Watch items
 
-- **CEATEC Oct 13-16**: Bluemag Pi demo -- watch for published
-  latency/jitter numbers on the E3/E2 split; they become eNet's
-  reference budgets.
-- **Apple Oct-13 hub event**: Thread/Matter watch (separate lane, but
-  the hub is a TSN-adjacent time-sync story for the home).
+- **Bluemag Pi latency numbers**: CEATEC (2026-10-13 to 16) has passed.
+  A web search on 2026-12-23 found launch coverage but no published
+  latency or jitter numbers for the E3/E2 split, so eNet has no
+  reference budget from it yet.
+- **Apple's October 13 event**: tracked in
+  [subghz-three-way-plan.md](subghz-three-way-plan.md).
 
 ## Cross-references
 
