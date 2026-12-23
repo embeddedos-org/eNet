@@ -176,8 +176,8 @@ already in the repo or a cited first-party source, verified
 blocked/unknown with the blocker named — nothing is invented.
 Status key: OPEN = gap known, work not started; BLOCKED = a named
 prerequisite must land first; UNKNOWN = the evidence to decide
-does not exist yet; PARTIAL = a sim or partial piece exists, the
-hardware/real piece does not.
+does not exist yet; PARTIAL = a sim, contract or other partial piece
+exists, the hardware/real piece does not.
 
 | Area | Has today (evidence) | Missing | Owner repo | Status |
 |---|---|---|---|---|
@@ -188,7 +188,7 @@ hardware/real piece does not.
 | DAC / attestation | Requirements only (§5). eSec owns attestation, key management, device identity and secure storage as scope (eSec README); eos `services/crypto/` has AES + SHA-256/512 passing NIST vectors, RSA/ECC verification still stubs | Provisioning + certificate storage design — the eSec CY1 co-design, still pending (EoSim `docs/thread-border-router.md`: "Device identity provisioning is the eSec CY1 co-design, still pending") | eSec + eNet | BLOCKED on CY1 co-design |
 | Radio simulation | H4 LANDED 2026-11-10 (EoSim `docs/thread-border-router.md`; `ThreadBorderRouter` + `MatterCommissioning` in `eosim/engine/native/peripherals/thread.py`; product simulator `thread_border_router` with scenarios `commission_device`, `mesh_map`, `commission_timeout`; `tests/unit/test_thread_border_router.py`) | Real 802.15.4 radio (explicitly not simulated); PASE cryptography (the passcode comparison is a sim placeholder); DAC behavior; NFC as a second commissioning bearer (documented, not implemented) | EoSim | PARTIAL — sim exists, hardware path still open |
 | BLE PASE bearer | Audit answered (SH1, eNet #9, [ble-commissioning-audit.md](ble-commissioning-audit.md)): declarations-only, no GATT API; H4 SIMULATE decision decouples the sim from eos BLE | Real BLE backend + GATT API + nrf52 BSP in eos (prerequisite 1, still unmet) | eos / eNet | BLOCKED on prerequisite 1 |
-| Hub radio hardware | Datasheet protocol rows only (Matter 1.6.1 target, Zigbee 3.0, Z-Wave 700, BLE 5.3, Wi-Fi 6, Thread 1.4 target); hub connectivity lists GbE + USB only. **SH7 pin (2026-11-21): Espressif ESP32-C6 is the certified platform for the hub radio** — the Thread border router + Zigbee bridge bearer (see §8.2) | Radio module/integration on the hub + certification evidence for the ESP32-C6 in this role — the platform is pinned, the module and its certification record are still to be specified | ePhysicalAI-PCB-Hardware-Designs + eNet | OPEN — platform pinned 2026-11-21 (SH7); was UNKNOWN (blocker: ePhysicalAI-PCB-Hardware-Designs datasheet radio-module line or a USB-radio decision) |
+| Hub radio hardware | Datasheet protocol rows only (Matter 1.6.1 target, Zigbee 3.0, Z-Wave 700, BLE 5.3, Wi-Fi 6, Thread 1.4 target); hub connectivity lists GbE + USB only. **SH7 pin (2026-11-21): Espressif ESP32-C6 is the certified platform for the hub radio** — the Thread border router + Zigbee bridge bearer (see §8.2) | Radio module/integration on the hub + certification evidence for the ESP32-C6 in this role — the platform is pinned, the module and its certification record are still to be specified | ePhysicalAI-PCB-Hardware-Designs + eNet | PARTIAL — platform pinned 2026-11-21 (SH7), bring-up contract merged 2026-11-24 (SH9, eNet #22); module, host daemon and hardware bring-up still open |
 | Zigbee bridge | Hub/coordinator first mode chosen (§2); the bridge pattern exists for other protocols ([device-bridges.md](device-bridges.md): mcp2serial, mcp2mqtt, modbus) | No Zigbee coordinator/bridge implementation; native stack explicitly undecided; closing evidence (a named deployment the hub story cannot serve) does not exist | eNet | OPEN |
 | Z-Wave | Datasheet row + [home-systems-plan.md](home-systems-plan.md) §3.3 research gap | Study in the shape of the LoRaWAN study (licensing + silicon + stack read from first-party sources); sequenced after plan §2 steps 1–2 | eNet | UNKNOWN — research gap |
 | Hub app | Queue item only (§4, §7); no tracker found (eApps title search "hub": 0 hits), no code | The app itself | eApps | OPEN — blocked on the Matter lane (nothing to show yet) |
@@ -224,7 +224,7 @@ not map them to Door Lock or any other device type by analogy.
 - **Scope of the pin:** the radio platform only. It does not change the hub SoC (NXP i.MX 8M Mini, §1), the Matter 1.6.1 / Thread 1.4 target lock (§3), or the Thread border router + Zigbee bridge roles (§2).
 - **What this does not claim:** no certification is claimed by this pin — no Matter or Thread certification record for the ESP32-C6 in this hub role is cited here, and none is asserted. The module/integration and its certification evidence are still to be specified (see the Hub radio hardware row above).
 - **No conflict:** §8 named no other certified platform before this pin — the Hub radio hardware row previously recorded the radio as unspecified (UNKNOWN). Nothing was replaced.
-- **Bring-up contract (SH9, 2026-11-23):** the hub-radio bring-up contract for this pin is [ehub-pro-c6-radio-bringup.md](ehub-pro-c6-radio-bringup.md) — C6 as 802.15.4 RCP to the i.MX 8M Mini host, esp-thread-br as reference, Thread 1.4 + Matter 1.6.1. On its merge, smart-home-iot moves gap-mapped → building.
+- **Bring-up contract (SH9, 2026-11-23):** the hub-radio bring-up contract for this pin is [ehub-pro-c6-radio-bringup.md](ehub-pro-c6-radio-bringup.md) — C6 as 802.15.4 RCP to the i.MX 8M Mini host, esp-thread-br as reference, Thread 1.4 + Matter 1.6.1. Merged 2026-11-24 (eNet #22), which moved smart-home-iot gap-mapped → building.
 
 ## 9. Voice pointer (H6, scoping done 2026-11-13 — one section)
 
