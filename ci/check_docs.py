@@ -56,6 +56,17 @@ def _outside_fences(lines):
             yield n, line
 
 
+def _exact_case(path):
+    """True if every part of an existing path is spelled as it is on disk."""
+    parts = os.path.relpath(path, REPO_ROOT).split(os.sep)
+    folder = REPO_ROOT
+    for part in parts:
+        if part not in (os.curdir, os.pardir) and part not in os.listdir(folder):
+            return False
+        folder = os.path.join(folder, part)
+    return True
+
+
 def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
@@ -97,6 +108,12 @@ def check_links(path, rel):
                 with_md = candidate + ".md"
                 if os.path.isfile(with_md):
                     resolved = with_md
+            if resolved is not None and not _exact_case(resolved):
+                errors.append(
+                    "%s:%d: link '%s' differs from the file name in upper/lower case"
+                    % (rel, n, match.group(1))
+                )
+                continue
             if resolved is None:
                 errors.append(
                     "%s:%d: dangling relative link '%s' (no such file)"
