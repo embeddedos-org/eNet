@@ -7,8 +7,10 @@ step: ev-charging). Home repo: eNet (protocol track). Companion docs:
 of truth for the BMS: the eBMS-100A datasheet + BOM in
 eCAD-Hardware-Products (`eEnergy_CAD_Design/battery_products/`).
 
-Seam served: Stage 6 (integrating/shipping) primarily, Stage 3
-(building) via the EV2 contract. A charger built to the wrong OCPP
+Seam served: journey stage 6 (integrating/shipping) primarily, journey
+stage 3 (building) via the EV2 contract. (Journey stages are the
+growth-backlog model, not the twelve stages of the EoS end-to-end
+flow.) A charger built to the wrong OCPP
 major version is an integration product that cannot talk to its
 ecosystem; this decision exists before any charger code so inertia
 does not pick a version by accident.
