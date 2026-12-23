@@ -72,6 +72,8 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
   vectors for the DNS resolver in `eos/net`
 - [MQTT broker hardening](docs/mqtt-broker-hardening.md): requirements and
   test vectors for any EoS component that accepts MQTT connections
+- [MQTT topics, envelope and results](docs/mqtt-topics-and-results.md): what
+  the EoS design assigns to the MQTT lane
 - [BLE commissioning-bearer audit](docs/ble-commissioning-audit.md): audit of
   the eos BLE stack and the decision that followed
 
