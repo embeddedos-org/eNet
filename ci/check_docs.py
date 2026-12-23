@@ -4,8 +4,8 @@
 Checks (stdlib only):
   1. Every docs/*.md has exactly one H1. The GitHub-wiki navigation file
      docs/wiki/_Sidebar.md is exempt (it is a link list, not a document).
-  2. Every relative link in every doc resolves to an existing file in the
-     repo. GitHub-wiki-style extensionless links (e.g. `[Home](Home)`)
+  2. Every relative link in every doc resolves to an existing file or folder
+     in the repo. GitHub-wiki-style extensionless links (e.g. `[Home](Home)`)
      resolve to `<page>.md` next to the linking file. Links that start
      with "/" resolve from the repository root, as on GitHub. Absolute URLs
      (http/https/mailto/...) and pure #anchors are skipped.
@@ -91,7 +91,7 @@ def check_links(path, rel):
                 )
             else:
                 candidate = os.path.normpath(os.path.join(base, target))
-            resolved = candidate if os.path.isfile(candidate) else None
+            resolved = candidate if os.path.exists(candidate) else None
             if resolved is None and not os.path.splitext(candidate)[1]:
                 # GitHub-wiki convention: extensionless page links mean <page>.md
                 with_md = candidate + ".md"
@@ -99,7 +99,7 @@ def check_links(path, rel):
                     resolved = with_md
             if resolved is None:
                 errors.append(
-                    "%s:%d: dangling relative link '%s' (no such file)"
+                    "%s:%d: dangling relative link '%s' (no such file or folder)"
                     % (rel, n, match.group(1))
                 )
     return errors
