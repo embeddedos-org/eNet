@@ -9,6 +9,8 @@ Checks (stdlib only):
      resolve to `<page>.md` next to the linking file. Links that start
      with "/" resolve from the repository root, as on GitHub. Absolute URLs
      (http/https/mailto/...) and pure #anchors are skipped.
+  3. Links in llms.txt resolve, and llms-full.txt holds an exact copy of every
+     doc that llms.txt lists.
 
 Exits non-zero with clear messages when anything fails.
 """
@@ -105,6 +107,25 @@ def check_links(path, rel):
     return errors
 
 
+def check_llms_files():
+    """llms.txt links resolve, and llms-full.txt has the listed docs verbatim."""
+    index = os.path.join(REPO_ROOT, "llms.txt")
+    errors = check_links(index, "llms.txt")
+    with open(index, encoding="utf-8") as fh:
+        docs = [m.group(1) for m in LINK_RE.finditer(fh.read())]
+    with open(os.path.join(REPO_ROOT, "llms-full.txt"), encoding="utf-8") as fh:
+        full = fh.read()
+    for doc in docs:
+        path = os.path.join(REPO_ROOT, doc)
+        if not doc.startswith("docs/") or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            block = "# === %s ===\n\n%s\n" % (doc, fh.read().strip())
+        if block not in full:
+            errors.append("llms-full.txt: the copy of %s is missing or out of date" % doc)
+    return errors
+
+
 def main():
     files = doc_files()
     if not files:
@@ -115,6 +136,7 @@ def main():
         rel = os.path.relpath(path, REPO_ROOT)
         errors.extend(check_h1(path, rel))
         errors.extend(check_links(path, rel))
+    errors.extend(check_llms_files())
     if errors:
         print("FAIL: docs check found %d problem(s):" % len(errors))
         for err in errors:
