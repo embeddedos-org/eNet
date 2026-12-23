@@ -130,7 +130,7 @@ ci/                 docs check script and its unit tests
 llms.txt            docs index for LLM tools
 llms-full.txt       concatenation of the docs listed in llms.txt
 AGENTS.md           notes for coding agents working in this repo
-.github/            CI workflows and pull request template
+.github/            CI workflows and code owners
 ```
 
 ## Documentation
@@ -147,8 +147,9 @@ AGENTS.md           notes for coding agents working in this repo
 
 There is no `CONTRIBUTING.md` in this repository. Changes to networking code go
 to `eos` (`net/`). Changes here are documentation: keep them scoped, run the docs
-check above before opening a pull request, and use the pull request template in
-[`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+check above before opening a pull request, and fill in every section of the
+[organization's pull request template](https://github.com/embeddedos-org/.github/blob/master/.github/PULL_REQUEST_TEMPLATE.md),
+which GitHub inserts for you.
 
 Do not report suspected vulnerabilities in public issues. See
 [docs/wiki/Security.md](docs/wiki/Security.md).
