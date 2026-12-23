@@ -192,7 +192,7 @@ hardware/real piece does not.
 | Zigbee bridge | Hub/coordinator first mode chosen (§2); the bridge pattern exists for other protocols ([device-bridges.md](device-bridges.md): mcp2serial, mcp2mqtt, modbus) | No Zigbee coordinator/bridge implementation; native stack explicitly undecided; closing evidence (a named deployment the hub story cannot serve) does not exist | eNet | OPEN |
 | Z-Wave | Datasheet row + [home-systems-plan.md](home-systems-plan.md) §3.3 research gap | Study in the shape of the LoRaWAN study (licensing + silicon + stack read from first-party sources); sequenced after plan §2 steps 1–2 | eNet | UNKNOWN — research gap |
 | Hub app | Queue item only (§4, §7); no tracker found (eApps title search "hub": 0 hits), no code | The app itself | eApps | OPEN — blocked on the Matter lane (nothing to show yet) |
-| Voice (H6) | Scoping done 2026-11-13 (eVera `docs/hub-voice-split-scoping.md`, eVera #87 / PR #86); local pipeline read (webrtcvad VAD, faster-whisper STT, "hey vera" wake word, pyttsx3 TTS); HA 2026.11 two-way audio is camera/doorbell talk-back only, not a voice-command path (§9) | Intent → Matter-cluster mapping (does not exist); capability-scoping per eSec Controls 7–9 | eVera + eNet | OPEN |
+| Voice (H6) | Scoping done 2026-11-13 (eVera `docs/hub-voice-split-scoping.md`, eVera #87 / PR #86); local pipeline read (webrtcvad VAD, faster-whisper STT, "hey vera" wake word, pyttsx3 TTS); HA 2026.11 two-way audio is camera/doorbell talk-back only, not a voice-command path (§9); surfaces split into Matter-local and Alexa Skill 2026-11-24 ([ehub-pro-voice-split.md](ehub-pro-voice-split.md)) | Intent → Matter-cluster mapping (does not exist); capability-scoping per eSec Controls 7–9 | eVera + eNet | OPEN |
 
 ### 8.1 Matter application clusters — pinned IDs (first-party)
 
@@ -246,6 +246,9 @@ candidate Matter-local voice command path; the intent →
 Matter-cluster mapping it needs does not exist yet, and any
 command it issues must be capability-scoped per eSec Controls
 7–9. The Alexa cloud-endpoint path is explicitly NOT proposed.
+Transport, authentication and operating cost of the two surfaces
+are compared in [ehub-pro-voice-split.md](ehub-pro-voice-split.md)
+(2026-11-24).
 
 Home Assistant 2026.11 correction (drift fixed 2026-11-13):
 two-way audio SHIPPED in 2026.11 (released 2026-11-04,
