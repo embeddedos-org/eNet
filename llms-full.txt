@@ -158,6 +158,11 @@ verbatim.
 | MQTTV-06 | CONNECT flood | 1,000 half-open CONNECTs (no second packet) from one source | Pending-handshake cap + timeout engage; established sessions unaffected |
 | MQTTV-07 | Declared-length abuse | Packet header declaring the maximum remaining length with a truncated body | Refused without proportional allocation; connection closed; broker serves other clients |
 | MQTTV-08 | Will impersonation | Client A's will names a topic under client B's prefix | Will is not published on A's disconnect (or published only within A's grant) |
+| MQTTV-09 | Malformed remaining length | Fixed header whose remaining-length field has the continuation bit set in all four bytes | Connection closed as malformed; other sessions unaffected |
+| MQTTV-10 | Broker-internal topic | Authenticated client without an explicit grant publishes to `$SYS/broker/config` | Publish refused/not routed (requirement 2) |
+| MQTTV-11 | Single-level wildcard | Client granted `fleet/device-a/#` subscribes to `fleet/+/telemetry` | Subscription refused for the out-of-grant filter |
+| MQTTV-12 | Retained clear | Client without a grant sends a zero-length retained publish to a topic that holds a retained message | Refused; the stored message is still delivered to a new authorized subscriber |
+| MQTTV-13 | Anonymous build option | Release build, started with no credential configuration | No anonymous session is accepted; the startup log states that anonymous mode is off |
 
 ## Adoption
 
