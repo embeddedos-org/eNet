@@ -11,10 +11,10 @@ Closes #21) — ESP32-C6 pinned as the certified platform for
 the hub radio. This contract names the silicon, the wire, and
 the host side; it builds no radio and claims no certification.
 
-Pipeline position: on merge of this contract, smart-home-iot
-moves gap-mapped → building — the first build-stage slice.
-The radio row of the spec §8 gap map (Hub radio hardware)
-moves OPEN → PARTIAL: the platform is pinned (SH7) and the
+Pipeline position: this contract merged 2026-11-24 (eNet #22),
+so smart-home-iot moved gap-mapped → building — the first
+build-stage slice. The radio row of the spec §8 gap map (Hub
+radio hardware) is PARTIAL: the platform is pinned (SH7) and the
 bring-up contract now exists (SH9); what remains is the
 module/integration on the hub, the host-side daemon, and the
 hardware bring-up itself.
