@@ -22,6 +22,8 @@ DOCS_DIR = os.path.join(REPO_ROOT, "docs")
 H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+# [label]: target -- but not a footnote, [^1]: text
+REF_DEF_RE = re.compile(r"^ {0,3}\[(?!\^)[^\]]+\]:\s*<?([^\s>]+)")
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 
@@ -56,6 +58,14 @@ def _outside_fences(lines):
             yield n, line
 
 
+def _link_matches(line):
+    """Matches for inline links and for a reference definition on this line."""
+    yield from LINK_RE.finditer(line)
+    definition = REF_DEF_RE.match(line)
+    if definition:
+        yield definition
+
+
 def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
@@ -77,7 +87,7 @@ def check_links(path, rel):
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     for n, line in _outside_fences(lines):
-        for match in LINK_RE.finditer(line):
+        for match in _link_matches(line):
             target = match.group(1).strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
                 continue
