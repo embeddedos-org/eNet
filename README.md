@@ -91,6 +91,7 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
 **Home systems and the eHub-Pro hub**
 
 - [Home-systems plan](docs/home-systems-plan.md)
+- [Home profile: design assumptions](docs/home-profile.md)
 - [eHub-Pro use-case specification](docs/ehub-pro-spec.md)
 - [eHub-Pro hub-radio bring-up contract](docs/ehub-pro-c6-radio-bringup.md)
 - [eHub-Pro voice split scoping](docs/ehub-pro-voice-split.md)
