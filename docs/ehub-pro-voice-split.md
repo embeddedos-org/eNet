@@ -5,7 +5,7 @@ Home repo: eNet (home-systems track owner). Voice surface owner: eVera.
 Refs: eNet #7 (#7 stays open across the track's slices by design);
 `docs/home-systems-plan.md` §3.1 (the distinction this scopes);
 `docs/ehub-pro-spec.md` (hub spec); `docs/ehub-pro-c6-radio-bringup.md`
-(SH9, eNet #22 — see open dependency below). No Alexa endpoint is
+(SH9, eNet #22, merged 2026-11-24 — see §5). No Alexa endpoint is
 proposed by this document. Nothing here is `shipped` or `supported`.
 
 ## 1. The split, in one paragraph
@@ -27,7 +27,7 @@ certification relationship — and it is **not decided here**.
 | Auth | Matter fabric credentials: PASE commissioning, attestation, NOC, CASE. No Amazon account, no OAuth, no vendor cloud credential. |
 | On-device vs cloud | On-device / on-LAN. The hub (i.MX 8M Mini host + ESP32-C6 RCP radio, per SH9) runs the Matter controller and border router; nothing leaves the home for a command to execute. |
 | What the org operates | Nothing beyond the hub software itself. No hosted service, no account system. |
-| What it requires | The SH9 radio row (open dependency, §5); the Matter controller on the hub host; the Matter 1.6.1 pin (spec §3); a Matter server recent enough for the device classes used (HA's own caveat for cameras, §4). |
+| What it requires | The SH9 radio (contract merged, hardware open, §5); the Matter controller on the hub host; the Matter 1.6.1 pin (spec §3); a Matter server recent enough for the device classes used (HA's own caveat for cameras, §4). |
 | What it is for | Controlling EoS Matter devices from any Matter controller (Alexa included, as a fabric member — no skill, no cloud endpoint), and talking back through Matter cameras/doorbells. |
 
 ## 3. Surface B — Alexa Smart Home Skill endpoint (cloud)
@@ -83,24 +83,18 @@ What this reference is, and is not, for the eHub-Pro:
   requirements. The bundle may prototype against it; it may not
   promise it.
 
-## 5. Open dependency: eNet #22 (SH9 radio bring-up) is still open
+## 5. Radio dependency: eNet #22 (SH9 radio bring-up), merged 2026-11-24
 
-At writing time (2026-11-24) eNet #22 — the SH9 ESP32-C6 hub-radio
-bring-up contract, `docs/ehub-pro-c6-radio-bringup.md` — is **open, not
-merged** (head `loop/2026-11-23-sh9-c6-radio` @ `09e808b1`). The
-bring-up doc exists only on that PR branch, not on master. This scoping
-therefore:
+When this scoping was written, eNet #22 was still open, so nothing
+here relied on its contents. It merged later the same day. Surface
+A's bearer is the Thread mesh of the merged contract,
+[ehub-pro-c6-radio-bringup.md](ehub-pro-c6-radio-bringup.md): the
+ESP32-C6 as radio co-processor, the i.MX 8M Mini as host, and a
+Spinel link between them. This is the split that §2 assumes, so the
+row "What it requires" stands.
 
-- asserts **nothing** from #22's contents as merged fact;
-- scopes **around** it: Surface A's bearer is the Thread mesh the SH9
-  contract will define (RCP split: ESP32-C6 radio, i.MX 8M Mini host,
-  Spinel link — as proposed on the PR branch), and the spec §8 gap-map
-  radio row moves OPEN → PARTIAL only when #22 merges;
-- stays valid either way: if #22's radio split changes at review, only
-  §2's "what it requires" row changes, not the surface distinction.
-
-The bundle's pipeline position is unchanged by this scoping: on #22's
-merge, smart-home-iot moves gap-mapped → building.
+The contract builds no radio. Module, host daemon and hardware
+bring-up are still open (spec §8, hub radio row).
 
 ## 6. What eVera has today (dependency read, now verified)
 
@@ -149,8 +143,8 @@ later, explicitly-decided commitment.
 
 ## 9. Next slices (not commitments)
 
-1. On #22's merge: re-confirm §2's "what it requires" row against the
-   merged radio contract (one-line check, no new doc).
+1. Done: §2's "what it requires" row agrees with the merged radio
+   contract (§5).
 2. Matter-local talk-back prototype against the HA 2026.11 Labs
    preview shape (WebRTC audio to a Matter camera/doorbell) — only
    after the bundle has a hub and a camera to talk through.
