@@ -16,13 +16,13 @@ Networking subsystem placeholder for the EmbeddedOS platform (link technologies,
 
 ## Build / Test / Lint
 
-There is no build. The one command CI runs is the docs check (`.github/workflows/ci.yml`, job "Docs check"):
+There is no build. CI runs the docs check and its unit tests (`.github/workflows/ci.yml`, job "Docs check"):
 
 ```sh
 python3 ci/check_docs.py
 ```
 
-It needs only the Python standard library. It checks that every Markdown file under `docs/` and the root `README.md` has exactly one H1 (`docs/wiki/_Sidebar.md` is exempt) and that every relative link in them resolves (a link that starts with `/` resolves from the repository root, as on GitHub). It does not check this file or `llms*.txt`. The docs check has unit tests, which CI does not run; run them after changing `ci/check_docs.py`:
+It needs only the Python standard library. It checks that every Markdown file under `docs/` and the root `README.md` has exactly one H1 (`docs/wiki/_Sidebar.md` is exempt) and that every relative link in them resolves (a link that starts with `/` resolves from the repository root, as on GitHub). It does not check this file or `llms*.txt`. The docs check has unit tests, which CI runs in the same job; run them after changing `ci/check_docs.py`:
 
 ```sh
 python3 -m unittest discover -s ci -p 'test_*.py'

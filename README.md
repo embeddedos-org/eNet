@@ -108,8 +108,8 @@ devices they describe are not implemented.
 
 ## Build and test
 
-There is no build. The only check is the docs check that CI runs
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). It uses only the
+There is no build. CI runs the docs check and its unit tests
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). They use only the
 Python standard library:
 
 ```sh
@@ -117,7 +117,7 @@ Python standard library:
 # exempt); every relative link resolves
 python3 ci/check_docs.py
 
-# Unit tests for the docs check (CI does not run these)
+# Unit tests for the docs check (CI runs these too)
 python3 -m unittest discover -s ci -p 'test_*.py'
 ```
 

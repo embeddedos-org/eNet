@@ -77,3 +77,5 @@ jobs:
           python-version: "3.13"
       - name: Check docs (one H1 per doc, relative links resolve)
         run: python3 ci/check_docs.py
+      - name: Unit tests for the docs check
+        run: python3 -m unittest discover -s ci -p 'test_*.py'
