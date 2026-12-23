@@ -8,7 +8,9 @@ Checks (stdlib only):
      repo. GitHub-wiki-style extensionless links (e.g. `[Home](Home)`)
      resolve to `<page>.md` next to the linking file. Links that start
      with "/" resolve from the repository root, as on GitHub. Absolute URLs
-     (http/https/mailto/...) and pure #anchors are skipped.
+     (http/https/mailto/...) are skipped.
+  3. A #fragment in a link to a Markdown file, or to the same file, names a
+     heading (or an HTML id) that exists there.
 
 Exits non-zero with clear messages when anything fails.
 """
@@ -24,6 +26,9 @@ H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+
+HEADING_RE = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+HTML_ID_RE = re.compile(r"""<[a-zA-Z][^>]*\b(?:id|name)=["']([^"']+)["']""")
 
 
 def doc_files():
@@ -54,6 +59,48 @@ def _outside_fences(lines):
                 continue
         if fence is None:
             yield n, line
+
+
+def _anchors(path):
+    """The #fragments GitHub offers for a Markdown file."""
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    anchors, seen = set(), {}
+    for _, line in _outside_fences(lines):
+        anchors.update(HTML_ID_RE.findall(line))
+        heading = HEADING_RE.match(line)
+        if not heading:
+            continue
+        text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading.group(1))
+        slug = re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
+        count = seen.get(slug, 0)
+        seen[slug] = count + 1
+        anchors.add("%s-%d" % (slug, count) if count else slug)
+    return anchors
+
+
+def check_anchors(path, rel):
+    """Every link to a heading of a Markdown file names one that exists."""
+    errors = []
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    for n, line in _outside_fences(lines):
+        for match in LINK_RE.finditer(line):
+            target, _, fragment = match.group(1).partition("#")
+            if not fragment or ABS_URL_RE.match(target):
+                continue
+            base = REPO_ROOT if target.startswith("/") else os.path.dirname(path)
+            linked = os.path.join(base, target.lstrip("/")) if target else path
+            if not os.path.isfile(linked) and os.path.isfile(linked + ".md"):
+                linked += ".md"
+            if not linked.endswith(".md") or not os.path.isfile(linked):
+                continue  # not Markdown, or already reported by check_links()
+            if fragment not in _anchors(linked):
+                errors.append(
+                    "%s:%d: link '%s' names a heading that does not exist"
+                    % (rel, n, match.group(1))
+                )
+    return errors
 
 
 def check_h1(path, rel):
@@ -115,6 +162,7 @@ def main():
         rel = os.path.relpath(path, REPO_ROOT)
         errors.extend(check_h1(path, rel))
         errors.extend(check_links(path, rel))
+        errors.extend(check_anchors(path, rel))
     if errors:
         print("FAIL: docs check found %d problem(s):" % len(errors))
         for err in errors:
