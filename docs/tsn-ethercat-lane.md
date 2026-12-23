@@ -47,7 +47,7 @@ until an endpoint ships.
 
 - EoSim `eosim/platforms/nxp-frdm-imxrt1186/platform.yml` -- the board def.
 - EoSim `eosim/platforms/bluemag-pi/platform.yml` -- the board def.
-- `docs/subghz-three-way-plan.md` -- the wireless lane (complementary, not competing).
+- [`subghz-three-way-plan.md`](subghz-three-way-plan.md) -- the wireless lane (complementary, not competing).
 
 ## Hardware anchor: i.MX RT1186 TSN switch profile
 

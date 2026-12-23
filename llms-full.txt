@@ -99,7 +99,7 @@ open read/write channel, and brokers have repeatedly shipped
 in exactly that configuration.
 
 This is a spec for implementers, in the same shape as
-`docs/dns-hardening.md`: numbered requirements, then a
+[`dns-hardening.md`](dns-hardening.md): numbered requirements, then a
 test-vector table written so it can be transcribed into tests
 verbatim.
 
@@ -139,7 +139,7 @@ verbatim.
    maximum is refused without allocating the declared size;
    malformed fixed headers close the connection without
    affecting other sessions. (The same fail-closed discipline
-   as `docs/dns-hardening.md` requires of the resolver.)
+   as [`dns-hardening.md`](dns-hardening.md) requires of the resolver.)
 6. **Last-will messages are the client's own.** A will is
    published on ungraceful disconnect with the client's
    identity and only to topics the client could have published
@@ -165,7 +165,7 @@ Whoever next touches an MQTT broker or broker-like component
 in the org implements the vectors as tests named after their
 ids (`MQTTV-01`…) alongside the code, the way `eos/net` is
 expected to adopt the `DNSV-*` vectors from
-`docs/dns-hardening.md`. If a conforming implementation
+[`dns-hardening.md`](dns-hardening.md). If a conforming implementation
 already exists for part of this surface, the adoption step is
 still the vectors — run them, and record the result against
 this note rather than re-litigating the requirements.
@@ -185,7 +185,7 @@ same everywhere, because bridges are network-facing by construction.
 |---|---|---|
 | **mcp2serial** (mcp2everything) | Serial-to-MCP bridge with Raspberry Pi Pico support | eNet's device story: agents talk to physical Pico 2s (pairs with the eos RP2350 board def `boards/rp2350.yaml`) |
 | **mcp2mqtt** / **mcp2tcp** | MQTT/TCP device bridges | eNet's device story: the pub/sub and stream transports agents use to reach fleets |
-| **modbus-mcp** | Modbus for industrial IoT | eNet's industrial angle: deterministic-comms lane (`docs/tsn-ethercat-lane.md`) extended to legacy industrial fieldbus |
+| **modbus-mcp** | Modbus for industrial IoT | eNet's industrial angle: deterministic-comms lane ([`tsn-ethercat-lane.md`](tsn-ethercat-lane.md)) extended to legacy industrial fieldbus |
 | **embedded-debugger-mcp** (probe-rs) | Embedded debugging over MCP | Debug transport: flash/verify/inspect on real targets through the same fabric agents use for everything else |
 | **xds110_mcp_server** | TI debug probes | The TI board queue: XDS110 probes as the agent-visible debug surface for TI targets |
 
@@ -205,7 +205,7 @@ applies at each one:
 
 ## Relationship to the deterministic-comms lane
 
-`docs/tsn-ethercat-lane.md` covers deterministic on-wire comms
+[`tsn-ethercat-lane.md`](tsn-ethercat-lane.md) covers deterministic on-wire comms
 (TSN/EtherCAT for the FRDM-IMXRT1186-class hardware). The bridges in
 this document are the *agent-reachable* complement: TSN is how devices
 talk to each other deterministically; the bridges are how agents talk
@@ -568,7 +568,7 @@ without both a BLE story and a Thread story.
 ## What eNet's commissioning story would need
 
 1. **BLE commissioning bearer** — Matter commissioning happens over BLE
-   (GATT). Status, audited 2026-11-08 (SH1, `docs/ble-commissioning-audit.md`;
+   (GATT). Status, audited 2026-11-08 (SH1, [`ble-commissioning-audit.md`](ble-commissioning-audit.md);
    eNet #9 merged 2026-11-09): NOT MET. The BLE link layer lives in eos, not eNet, and eos has no working
    BLE link layer: `hal/include/eos/hal_extended.h:199-221` declares the BLE API
    with no GATT service/characteristic API, and the only implementation,
@@ -612,8 +612,8 @@ do not attempt the full stack at once.
 
 # Sub-GHz three-way plan
 
-Date: 2026-10-07. Sibling to `docs/lorawan-study.md` and
-`docs/matter-thread-note.md`.
+Date: 2026-10-07. Sibling to [`lorawan-study.md`](lorawan-study.md) and
+[`matter-thread-note.md`](matter-thread-note.md).
 
 ## The three lanes
 
@@ -699,7 +699,7 @@ until an endpoint ships.
 
 - EoSim `eosim/platforms/nxp-frdm-imxrt1186/platform.yml` -- the board def.
 - EoSim `eosim/platforms/bluemag-pi/platform.yml` -- the board def.
-- `docs/subghz-three-way-plan.md` -- the wireless lane (complementary, not competing).
+- [`subghz-three-way-plan.md`](subghz-three-way-plan.md) -- the wireless lane (complementary, not competing).
 
 ## Hardware anchor: i.MX RT1186 TSN switch profile
 

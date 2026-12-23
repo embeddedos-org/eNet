@@ -3,8 +3,9 @@
 Status: scoping 2026-11-24 (H6, growth backlog; smart-home-iot domain step).
 Home repo: eNet (home-systems track owner). Voice surface owner: eVera.
 Refs: eNet #7 (#7 stays open across the track's slices by design);
-`docs/home-systems-plan.md` §3.1 (the distinction this scopes);
-`docs/ehub-pro-spec.md` (hub spec); `docs/ehub-pro-c6-radio-bringup.md`
+[`home-systems-plan.md`](home-systems-plan.md) §3.1 (the distinction this scopes);
+[`ehub-pro-spec.md`](ehub-pro-spec.md) (hub spec);
+[`ehub-pro-c6-radio-bringup.md`](ehub-pro-c6-radio-bringup.md)
 (SH9, eNet #22 — see open dependency below). No Alexa endpoint is
 proposed by this document. Nothing here is `shipped` or `supported`.
 

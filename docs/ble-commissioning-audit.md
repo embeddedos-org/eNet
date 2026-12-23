@@ -1,7 +1,7 @@
 # SH1 — BLE commissioning-bearer audit + H4 port-vs-simulate decision
 
 > Status: decision record, 2026-11-08. Audit of the eos BLE stack against
-> prerequisite 1 of `docs/matter-thread-note.md`. Growth-backlog item SH1
+> prerequisite 1 of [`matter-thread-note.md`](matter-thread-note.md). Growth-backlog item SH1
 > (2026-11-06). Home: eNet. No code in this slice; docs/decision only.
 
 ## Decision (one sentence)
@@ -13,7 +13,7 @@ it is a separate, larger prerequisite H4 must not wait on.**
 
 ## What was audited
 
-- Prerequisite 1 of `docs/matter-thread-note.md`: "BLE commissioning
+- Prerequisite 1 of [`matter-thread-note.md`](matter-thread-note.md): "BLE commissioning
   bearer — Matter commissioning happens over BLE (GATT). eNet's BLE link
   layer must support the commissioning window (advertising the
   discriminator, GATT service for PASE)."
@@ -133,8 +133,8 @@ corrected in this same PR:
 
 ## References
 
-- `docs/matter-thread-note.md` (prerequisite 1; corrected in this PR)
-- `docs/ehub-pro-spec.md` §5 (BLE caveat: "GATT PASE service
+- [`matter-thread-note.md`](matter-thread-note.md) (prerequisite 1; corrected in this PR)
+- [`ehub-pro-spec.md`](ehub-pro-spec.md) §5 (BLE caveat: "GATT PASE service
   UNVERIFIED" — now answered: no GATT service exists) and §8 gap-map
   row "BLE PASE bearer — Example exists; GATT PASE service UNVERIFIED"
   (now answered; the gap-map row itself is updated by the gap-map

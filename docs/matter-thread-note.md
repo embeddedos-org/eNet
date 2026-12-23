@@ -57,7 +57,7 @@ without both a BLE story and a Thread story.
 ## What eNet's commissioning story would need
 
 1. **BLE commissioning bearer** — Matter commissioning happens over BLE
-   (GATT). Status, audited 2026-11-08 (SH1, `docs/ble-commissioning-audit.md`;
+   (GATT). Status, audited 2026-11-08 (SH1, [`ble-commissioning-audit.md`](ble-commissioning-audit.md);
    eNet #9 merged 2026-11-09): NOT MET. The BLE link layer lives in eos, not eNet, and eos has no working
    BLE link layer: `hal/include/eos/hal_extended.h:199-221` declares the BLE API
    with no GATT service/characteristic API, and the only implementation,

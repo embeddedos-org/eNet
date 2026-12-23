@@ -2,8 +2,8 @@
 
 Status: decision note, 2026-11-01 (Sunday consolidation, morning domain
 step: ev-charging). Home repo: eNet (protocol track). Companion docs:
-`docs/home-systems-plan.md` (Matter/Thread home-systems track),
-`docs/ehub-pro-spec.md` (eHub-Pro Specify-stage spec). Hardware source
+[`home-systems-plan.md`](home-systems-plan.md) (Matter/Thread home-systems track),
+[`ehub-pro-spec.md`](ehub-pro-spec.md) (eHub-Pro Specify-stage spec). Hardware source
 of truth for the BMS: the eBMS-100A datasheet + BOM in
 eCAD-Hardware-Products (`eEnergy_CAD_Design/battery_products/`).
 
