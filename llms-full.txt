@@ -776,7 +776,7 @@ third-party ecosystem calls, per the org's MCP/API rule.
 | Alexa | Two distinct surfaces — §3.1 | Matter lane, or a cloud endpoint decision |
 | Google Home | Matter (local) / Google Home APIs | Matter lane |
 | Apple HomeKit | Matter (local) / HomeKit accessory protocol | Matter lane |
-| Home Assistant | Matter (local) / MQTT + API integrations | Matter lane; eos MQTT client (eos#199) for the MQTT surface |
+| Home Assistant | Matter (local) / MQTT + API integrations | Matter lane; eos MQTT client (eos#268) for the MQTT surface |
 | SmartThings | Matter (local) / SmartThings APIs | Matter lane |
 
 The pattern in the table is the plan's core claim: **four of
@@ -907,7 +907,7 @@ Could a third party lift only the home-systems piece? The
 piece is a set of API-layer contracts (§1's platform surfaces)
 over the Matter lane — a lifter would need: the `eos` net API
 (the contract in `net.h`, including the MQTT client tracked
-as eos#199 for the Home Assistant MQTT surface), an OpenThread
+as eos#268 for the Home Assistant MQTT surface), an OpenThread
 port for their silicon, and eSec's attestation surface for
 DAC/PASE/CASE. The coupling that honesty requires naming: the
 attestation dependency is real design coupling, not an
