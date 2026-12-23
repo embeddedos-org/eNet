@@ -471,7 +471,7 @@ LoRaMac-node dependency. The design lessons for eNet:
    the channel plan as data, not code branches.
 4. **No Semtech dependency.** The old approach (LoRaMac-node as an
    external component) is exactly what Zephyr removed. A native backend
-   keeps the security story (eSec: key storage for AppKey/NwkKey) inside
+   keeps the security story (eSec: key storage for the AppKey) inside
    the org's audit boundary.
 
 ## What eNet would need
@@ -479,8 +479,11 @@ LoRaMac-node dependency. The design lessons for eNet:
 - A `LoRaMac` backend in `eos/net/` implementing join (OTAA), confirmed/
   unconfirmed uplink, and the Class A receive windows.
 - Region channel-plan data files (EU868 first — the Zephyr-validated one).
-- Key provisioning story: AppKey/NwkKey via eSec key management, never
-  baked into firmware images in the repo.
+- Key provisioning story: the root key via eSec key management, never
+  baked into firmware images in the repo. LoRaWAN 1.0.x has one root
+  key, the AppKey. The NwkKey exists only in 1.1, where it takes over
+  the join; it is needed only if the 1.1 question below is decided
+  that way.
 - Duty-cycle enforcement in the backend (regulatory, not optional).
 
 ## Hardware-bridge pairing (agent fabric)
