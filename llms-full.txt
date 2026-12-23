@@ -58,14 +58,21 @@ hang the resolver — malformed queries are dropped, never fatal.**
 
 | # | Input | Expected behaviour |
 |---|---|---|
-| 1 | Well-formed A query for a known name | Normal resolution (control) |
-| 2 | Query with QTYPE = 249 (TKEY), otherwise well-formed | Rcode NotImp/FormErr or policy drop; resolver alive, next query (vector 1) still resolves |
-| 3 | Query with QTYPE = 0 and QTYPE = 65535 | Same as vector 2 — no type is special-cased into a crash |
-| 4 | Header claims QDCOUNT = 1, packet ends inside the question | Dropped whole; no state change; resolver alive |
-| 5 | Question name is a compression pointer to itself | Rejected; expansion terminates; resolver alive |
-| 6 | Compression pointer beyond the packet end | Rejected; resolver alive |
-| 7 | Label chain expanding past 255 octets | Rejected as malformed; no oversized allocation |
-| 8 | Response with ANCOUNT larger than the packet carries | Dropped; cache unchanged (no partial poisoning) |
+| DNSV-01 | Well-formed A query for a known name | Normal resolution (control) |
+| DNSV-02 | Query with QTYPE = 249 (TKEY), otherwise well-formed | Rcode NotImp/FormErr or policy drop; resolver alive, next query (DNSV-01) still resolves |
+| DNSV-03 | Query with QTYPE = 0 and QTYPE = 65535 | Same as DNSV-02 — no type is special-cased into a crash |
+| DNSV-04 | Header claims QDCOUNT = 1, packet ends inside the question | Dropped whole; no state change; resolver alive |
+| DNSV-05 | Question name is a compression pointer to itself | Rejected; expansion terminates; resolver alive |
+| DNSV-06 | Compression pointer beyond the packet end | Rejected; resolver alive |
+| DNSV-07 | Label chain expanding past 255 octets | Rejected as malformed; no oversized allocation |
+| DNSV-08 | Response with ANCOUNT larger than the packet carries | Dropped; cache unchanged (no partial poisoning) |
+| DNSV-09 | Packet shorter than the 12-octet header, including an empty one | Dropped; resolver alive |
+| DNSV-10 | Two compression pointers that point to each other | Rejected; expansion terminates; resolver alive |
+| DNSV-11 | Label length octet with the reserved top bits `01` or `10` (for example 0x40, 0x80) | Rejected as malformed; not read as a length |
+| DNSV-12 | Response record whose RDLENGTH runs past the packet end | Dropped whole; cache unchanged |
+
+Name the tests after the ids (`DNSV-01`…), so that a result can be
+traced to its row.
 
 "Resolver alive" in every row means: the process/task continues and
 a following control query resolves correctly — the regression these
