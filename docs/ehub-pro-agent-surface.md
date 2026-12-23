@@ -18,8 +18,10 @@ and to the org's self-hosted direction.
   ([`mcp-bridge-evaluation.md`](mcp-bridge-evaluation.md),
   [`mcp-bridge-trial-plan.md`](mcp-bridge-trial-plan.md)) puts
   *protocols* behind MCP — mcp2mqtt first. This server is different:
-  it puts the *hub's own devices* behind MCP, through the vendor
-  cloud the hub already talks to. The two meet at the gateway.
+  it puts the *hub's own devices* behind MCP, through the hub's
+  cloud backend. That backend does not exist yet: the cloud chain
+  waits on MQTT in eos (spec §7) and on the hosting choice below.
+  The two meet at the gateway.
 - Seam: integrating/shipping + after shipping. No agent surface
   exists for the hub today; the bridge lane covers protocol bridges,
   not the hub's own devices.
