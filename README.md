@@ -121,6 +121,12 @@ python3 ci/check_docs.py
 python3 -m unittest discover -s ci -p 'test_*.py'
 ```
 
+On a pull request, the docs check starts only after an approving review. Before
+that, two checks run: the workflow guard (only allowed files in
+`.github/workflows/`) and the linked-issue policy (the pull request must close an
+issue in this repository). Run the commands above yourself before you ask for
+review.
+
 ## Repository layout
 
 ```
