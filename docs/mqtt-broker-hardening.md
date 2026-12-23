@@ -14,7 +14,7 @@ open read/write channel, and brokers have repeatedly shipped
 in exactly that configuration.
 
 This is a spec for implementers, in the same shape as
-`docs/dns-hardening.md`: numbered requirements, then a
+[`dns-hardening.md`](dns-hardening.md): numbered requirements, then a
 test-vector table written so it can be transcribed into tests
 verbatim.
 
@@ -54,7 +54,7 @@ verbatim.
    maximum is refused without allocating the declared size;
    malformed fixed headers close the connection without
    affecting other sessions. (The same fail-closed discipline
-   as `docs/dns-hardening.md` requires of the resolver.)
+   as [`dns-hardening.md`](dns-hardening.md) requires of the resolver.)
 6. **Last-will messages are the client's own.** A will is
    published on ungraceful disconnect with the client's
    identity and only to topics the client could have published
@@ -80,7 +80,7 @@ Whoever next touches an MQTT broker or broker-like component
 in the org implements the vectors as tests named after their
 ids (`MQTTV-01`…) alongside the code, the way `eos/net` is
 expected to adopt the `DNSV-*` vectors from
-`docs/dns-hardening.md`. If a conforming implementation
+[`dns-hardening.md`](dns-hardening.md). If a conforming implementation
 already exists for part of this surface, the adoption step is
 still the vectors — run them, and record the result against
 this note rather than re-litigating the requirements.

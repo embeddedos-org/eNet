@@ -124,7 +124,7 @@ sequence.
 
 BLE caveat (mandatory): eos has a BLE example
 (`examples/ble-sensor/` in eos), but the SH1 audit
-(`docs/ble-commissioning-audit.md`; eNet #9 merged 2026-11-09)
+([`ble-commissioning-audit.md`](ble-commissioning-audit.md); eNet #9 merged 2026-11-09)
 has answered the audit question: eos BLE is declarations-only
 — the API in `hal/include/eos/hal_extended.h:199-221` has no
 GATT service/characteristic API and the only implementation
