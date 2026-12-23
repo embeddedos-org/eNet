@@ -21,7 +21,12 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS_DIR = os.path.join(REPO_ROOT, "docs")
 H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 
-LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+# Matches from the "](" on, so that link text with brackets, with an image or
+# wrapped from the line before does not hide the destination. A destination
+# may be in <angle brackets> and may be followed by a "title".
+LINK_RE = re.compile(
+    r"""\]\(\s*(<[^<>]*>|[^)\s<>]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"""
+)
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 
@@ -78,7 +83,7 @@ def check_links(path, rel):
         lines = fh.read().splitlines()
     for n, line in _outside_fences(lines):
         for match in LINK_RE.finditer(line):
-            target = match.group(1).strip()
+            target = match.group(1).strip("<>").strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
                 continue
             target = target.split("#", 1)[0]  # strip anchor fragment
