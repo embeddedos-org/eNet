@@ -91,6 +91,12 @@ def check_links(path, rel):
                 )
             else:
                 candidate = os.path.normpath(os.path.join(base, target))
+            if os.path.relpath(candidate, REPO_ROOT).split(os.sep)[0] == os.pardir:
+                errors.append(
+                    "%s:%d: link '%s' points outside the repository"
+                    % (rel, n, match.group(1))
+                )
+                continue
             resolved = candidate if os.path.isfile(candidate) else None
             if resolved is None and not os.path.splitext(candidate)[1]:
                 # GitHub-wiki convention: extensionless page links mean <page>.md
