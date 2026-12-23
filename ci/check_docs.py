@@ -23,7 +23,7 @@ H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")  # indented: fences in lists
 
 
 def doc_files():
@@ -49,7 +49,7 @@ def _outside_fences(lines):
             if fence is None:
                 fence = m.group(1)[0]  # remember whether ` or ~
                 continue
-            elif line.rstrip().startswith(fence):
+            elif line.strip().startswith(fence):
                 fence = None
                 continue
         if fence is None:
