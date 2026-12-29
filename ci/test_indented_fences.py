@@ -41,6 +41,9 @@ class IndentedFenceTest(unittest.TestCase):
         text = "# Page\n\n- step\n\n  ```sh\n  ls\n  ```\n\n[x](missing.md)\n"
         self.assertEqual(len(self.check(text)), 1)
 
+    def test_indented_fence_is_not_closed_by_a_shorter_one(self):
+        text = "# Page\n\n- step\n\n  ````md\n  ```\n  [x](missing.md)\n  ```\n  ````\n"
+        self.assertEqual(self.check(text), [])
 
 
 if __name__ == "__main__":
