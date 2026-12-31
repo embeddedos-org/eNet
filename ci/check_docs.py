@@ -23,12 +23,18 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS_DIR = os.path.join(REPO_ROOT, "docs")
 H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 
-LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+# Matches from the "](" on, so that link text with brackets, with an image or
+# wrapped from the line before does not hide the destination. A destination
+# may be in <angle brackets> and may be followed by a "title".
+LINK_RE = re.compile(
+    r"""\]\(\s*(<[^<>]*>|[^)\s<>]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"""
+)
 HTML_LINK_RE = re.compile(
     r"""<(?:a|img)\b[^>]*?\s(?:href|src)=["']([^"'\s]+)["']""", re.IGNORECASE
 )
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")  # indented: fences in lists
+CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
 
 def doc_files():
@@ -66,6 +72,30 @@ def _outside_fences(lines):
             yield n, line
 
 
+def _visible_lines(lines):
+    """_outside_fences() without HTML comments, which GitHub does not render."""
+    in_comment = False
+    for n, line in _outside_fences(lines):
+        shown = ""
+        while line:
+            if in_comment:
+                _, end, line = line.partition("-->")
+                in_comment = not end
+                continue
+            before, start, rest = line.partition("<!--")
+            if start and before.count("`") % 2:
+                # "<!--" quoted in inline code does not open a comment
+                shown, line = shown + before + start, rest
+                continue
+            shown, line, in_comment = shown + before, rest, bool(start)
+        yield n, shown
+
+
+def _without_code_spans(line):
+    """Blank out inline code: a link written inside it is sample text."""
+    return CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), line)
+
+
 def _exact_case(path):
     """True if every part of an existing path is spelled as it is on disk."""
     parts = os.path.relpath(path, REPO_ROOT).split(os.sep)
@@ -81,7 +111,7 @@ def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    h1s = [n for n, line in _outside_fences(lines) if line.startswith("# ")]
+    h1s = [n for n, line in _visible_lines(lines) if line.startswith("# ")]
     if rel in H1_EXEMPT:
         return errors
     if len(h1s) != 1:
@@ -97,9 +127,10 @@ def check_links(path, rel):
     base = os.path.dirname(path)
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    for n, line in _outside_fences(lines):
+    for n, line in _visible_lines(lines):
+        line = _without_code_spans(line)
         for match in (*LINK_RE.finditer(line), *HTML_LINK_RE.finditer(line)):
-            target = match.group(1).strip()
+            target = match.group(1).strip("<>").strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
                 continue
             # A link is a URL: drop the fragment and query, decode %20 and the like
@@ -142,7 +173,7 @@ def check_links(path, rel):
 def check_readme_index():
     """Every design note directly under docs/ is linked from the README."""
     with open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8") as fh:
-        linked = {m.group(1).split("#")[0] for m in LINK_RE.finditer(fh.read())}
+        linked = {m.group(1).strip("<>").split("#")[0] for m in LINK_RE.finditer(fh.read())}
     return [
         "README.md: docs/%s is not listed" % name
         for name in sorted(os.listdir(os.path.join(REPO_ROOT, "docs")))
