@@ -80,6 +80,7 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
 - [Device bridges: the hardware-bridge lane](docs/device-bridges.md)
 - [MCP bridge evaluation: mcp2mqtt, mcp2tcp, modbus-mcp](docs/mcp-bridge-evaluation.md)
 - [MCP bridge trial plan](docs/mcp-bridge-trial-plan.md)
+- [Trust zones of the bridge and agent-surface notes](docs/bridge-trust-zones.md)
 
 **Radio and fieldbus studies**
 
