@@ -186,7 +186,13 @@ The host owns everything the RCP does not:
    and flashed to the RCP on first boot). RCP firmware is
    signed like any other firmware the hub ships (foundation
    signing story; a bitstream/firmware-blob distinction does
-   not apply — the RCP image is code).
+   not apply — the RCP image is code). In the proposed EoS
+   design this is a programming operation under contract EC09:
+   it runs with maintenance authority (zone Z4), checks the
+   target and the image first, and is not available to an agent
+   or to the ordinary hub services. The recovery re-flash in §8
+   follows the same rule. Who owns programming is open there
+   (EI21).
 5. **Watchdog + recovery** — detects a dead Spinel link
    (§8) and recovers it without operator action where
    possible.
