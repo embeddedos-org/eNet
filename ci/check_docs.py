@@ -29,6 +29,7 @@ HTML_LINK_RE = re.compile(
 )
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")  # indented: fences in lists
+CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
 
 def doc_files():
@@ -66,6 +67,11 @@ def _outside_fences(lines):
             yield n, line
 
 
+def _without_code_spans(line):
+    """Blank out inline code: a link written inside it is sample text."""
+    return CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), line)
+
+
 def _exact_case(path):
     """True if every part of an existing path is spelled as it is on disk."""
     parts = os.path.relpath(path, REPO_ROOT).split(os.sep)
@@ -98,6 +104,7 @@ def check_links(path, rel):
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     for n, line in _outside_fences(lines):
+        line = _without_code_spans(line)
         for match in (*LINK_RE.finditer(line), *HTML_LINK_RE.finditer(line)):
             target = match.group(1).strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
