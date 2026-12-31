@@ -17,9 +17,11 @@ home hub, and the EV-charging decisions.
 
 - [DNS resolver hardening — malformed-query requirements and test vectors](docs/dns-hardening.md)
 - [MQTT broker hardening — spec and test vectors](docs/mqtt-broker-hardening.md)
+- [MQTT topics, envelope and results — what eNet takes from the EoS design](docs/mqtt-topics-and-results.md)
 - [Device bridges: the agent-fabric hardware lane for eNet](docs/device-bridges.md)
 - [MCP bridge evaluation — mcp2mqtt, mcp2tcp, modbus-mcp](docs/mcp-bridge-evaluation.md)
 - [MCP bridge trial plan — mcp2mqtt first, mcp2tcp bench-only](docs/mcp-bridge-trial-plan.md)
+- [Trust zones of the bridge and agent-surface notes](docs/bridge-trust-zones.md)
 - [LoRaWAN study — native backend pattern + hardware-bridge pairing](docs/lorawan-study.md)
 - [Matter / Thread landscape note (KB seed)](docs/matter-thread-note.md)
 - [Sub-GHz three-way plan](docs/subghz-three-way-plan.md)

@@ -72,6 +72,8 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
   vectors for the DNS resolver in `eos/net`
 - [MQTT broker hardening](docs/mqtt-broker-hardening.md): requirements and
   test vectors for any EoS component that accepts MQTT connections
+- [MQTT topics, envelope and results](docs/mqtt-topics-and-results.md): what
+  the EoS design assigns to the MQTT lane
 - [BLE commissioning-bearer audit](docs/ble-commissioning-audit.md): audit of
   the eos BLE stack and the decision that followed
 
@@ -80,6 +82,7 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
 - [Device bridges: the hardware-bridge lane](docs/device-bridges.md)
 - [MCP bridge evaluation: mcp2mqtt, mcp2tcp, modbus-mcp](docs/mcp-bridge-evaluation.md)
 - [MCP bridge trial plan](docs/mcp-bridge-trial-plan.md)
+- [Trust zones of the bridge and agent-surface notes](docs/bridge-trust-zones.md)
 
 **Radio and fieldbus studies**
 
@@ -91,6 +94,7 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
 **Home systems and the eHub-Pro hub**
 
 - [Home-systems plan](docs/home-systems-plan.md)
+- [Home profile: design assumptions](docs/home-profile.md)
 - [eHub-Pro use-case specification](docs/ehub-pro-spec.md)
 - [eHub-Pro hub-radio bring-up contract](docs/ehub-pro-c6-radio-bringup.md)
 - [eHub-Pro voice split scoping](docs/ehub-pro-voice-split.md)
@@ -108,8 +112,8 @@ devices they describe are not implemented.
 
 ## Build and test
 
-There is no build. The only check is the docs check that CI runs
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). It uses only the
+There is no build. CI runs the docs check and its unit tests
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). They use only the
 Python standard library:
 
 ```sh
@@ -117,9 +121,15 @@ Python standard library:
 # exempt); every relative link resolves
 python3 ci/check_docs.py
 
-# Unit tests for the docs check (CI does not run these)
+# Unit tests for the docs check (CI runs these too)
 python3 -m unittest discover -s ci -p 'test_*.py'
 ```
+
+On a pull request, the docs check starts only after an approving review. Before
+that, two checks run: the workflow guard (only allowed files in
+`.github/workflows/`) and the linked-issue policy (the pull request must close an
+issue in this repository). Run the commands above yourself before you ask for
+review.
 
 ## Repository layout
 
@@ -130,7 +140,7 @@ ci/                 docs check script and its unit tests
 llms.txt            docs index for LLM tools
 llms-full.txt       concatenation of the docs listed in llms.txt
 AGENTS.md           notes for coding agents working in this repo
-.github/            CI workflows and pull request template
+.github/            CI workflows and code owners
 ```
 
 ## Documentation
@@ -147,8 +157,9 @@ AGENTS.md           notes for coding agents working in this repo
 
 There is no `CONTRIBUTING.md` in this repository. Changes to networking code go
 to `eos` (`net/`). Changes here are documentation: keep them scoped, run the docs
-check above before opening a pull request, and use the pull request template in
-[`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+check above before opening a pull request, and fill in every section of the
+[organization's pull request template](https://github.com/embeddedos-org/.github/blob/master/.github/PULL_REQUEST_TEMPLATE.md),
+which GitHub inserts for you.
 
 Do not report suspected vulnerabilities in public issues. See
 [docs/wiki/Security.md](docs/wiki/Security.md).

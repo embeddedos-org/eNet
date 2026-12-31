@@ -9,9 +9,11 @@ Sources, in order:
 
 - `docs/dns-hardening.md`
 - `docs/mqtt-broker-hardening.md`
+- `docs/mqtt-topics-and-results.md`
 - `docs/device-bridges.md`
 - `docs/mcp-bridge-evaluation.md`
 - `docs/mcp-bridge-trial-plan.md`
+- `docs/bridge-trust-zones.md`
 - `docs/lorawan-study.md`
 - `docs/matter-thread-note.md`
 - `docs/subghz-three-way-plan.md`
@@ -67,14 +69,21 @@ hang the resolver — malformed queries are dropped, never fatal.**
 
 | # | Input | Expected behaviour |
 |---|---|---|
-| 1 | Well-formed A query for a known name | Normal resolution (control) |
-| 2 | Query with QTYPE = 249 (TKEY), otherwise well-formed | Rcode NotImp/FormErr or policy drop; resolver alive, next query (vector 1) still resolves |
-| 3 | Query with QTYPE = 0 and QTYPE = 65535 | Same as vector 2 — no type is special-cased into a crash |
-| 4 | Header claims QDCOUNT = 1, packet ends inside the question | Dropped whole; no state change; resolver alive |
-| 5 | Question name is a compression pointer to itself | Rejected; expansion terminates; resolver alive |
-| 6 | Compression pointer beyond the packet end | Rejected; resolver alive |
-| 7 | Label chain expanding past 255 octets | Rejected as malformed; no oversized allocation |
-| 8 | Response with ANCOUNT larger than the packet carries | Dropped; cache unchanged (no partial poisoning) |
+| DNSV-01 | Well-formed A query for a known name | Normal resolution (control) |
+| DNSV-02 | Query with QTYPE = 249 (TKEY), otherwise well-formed | Rcode NotImp/FormErr or policy drop; resolver alive, next query (DNSV-01) still resolves |
+| DNSV-03 | Query with QTYPE = 0 and QTYPE = 65535 | Same as DNSV-02 — no type is special-cased into a crash |
+| DNSV-04 | Header claims QDCOUNT = 1, packet ends inside the question | Dropped whole; no state change; resolver alive |
+| DNSV-05 | Question name is a compression pointer to itself | Rejected; expansion terminates; resolver alive |
+| DNSV-06 | Compression pointer beyond the packet end | Rejected; resolver alive |
+| DNSV-07 | Label chain expanding past 255 octets | Rejected as malformed; no oversized allocation |
+| DNSV-08 | Response with ANCOUNT larger than the packet carries | Dropped; cache unchanged (no partial poisoning) |
+| DNSV-09 | Packet shorter than the 12-octet header, including an empty one | Dropped; resolver alive |
+| DNSV-10 | Two compression pointers that point to each other | Rejected; expansion terminates; resolver alive |
+| DNSV-11 | Label length octet with the reserved top bits `01` or `10` (for example 0x40, 0x80) | Rejected as malformed; not read as a length |
+| DNSV-12 | Response record whose RDLENGTH runs past the packet end | Dropped whole; cache unchanged |
+
+Name the tests after the ids (`DNSV-01`…), so that a result can be
+traced to its row.
 
 "Resolver alive" in every row means: the process/task continues and
 a following control query resolves correctly — the regression these
@@ -108,7 +117,7 @@ open read/write channel, and brokers have repeatedly shipped
 in exactly that configuration.
 
 This is a spec for implementers, in the same shape as
-`docs/dns-hardening.md`: numbered requirements, then a
+[`dns-hardening.md`](dns-hardening.md): numbered requirements, then a
 test-vector table written so it can be transcribed into tests
 verbatim.
 
@@ -148,7 +157,7 @@ verbatim.
    maximum is refused without allocating the declared size;
    malformed fixed headers close the connection without
    affecting other sessions. (The same fail-closed discipline
-   as `docs/dns-hardening.md` requires of the resolver.)
+   as [`dns-hardening.md`](dns-hardening.md) requires of the resolver.)
 6. **Last-will messages are the client's own.** A will is
    published on ungraceful disconnect with the client's
    identity and only to topics the client could have published
@@ -167,6 +176,11 @@ verbatim.
 | MQTTV-06 | CONNECT flood | 1,000 half-open CONNECTs (no second packet) from one source | Pending-handshake cap + timeout engage; established sessions unaffected |
 | MQTTV-07 | Declared-length abuse | Packet header declaring the maximum remaining length with a truncated body | Refused without proportional allocation; connection closed; broker serves other clients |
 | MQTTV-08 | Will impersonation | Client A's will names a topic under client B's prefix | Will is not published on A's disconnect (or published only within A's grant) |
+| MQTTV-09 | Malformed remaining length | Fixed header whose remaining-length field has the continuation bit set in all four bytes | Connection closed as malformed; other sessions unaffected |
+| MQTTV-10 | Broker-internal topic | Authenticated client without an explicit grant publishes to `$SYS/broker/config` | Publish refused/not routed (requirement 2) |
+| MQTTV-11 | Single-level wildcard | Client granted `fleet/device-a/#` subscribes to `fleet/+/telemetry` | Subscription refused for the out-of-grant filter |
+| MQTTV-12 | Retained clear | Client without a grant sends a zero-length retained publish to a topic that holds a retained message | Refused; the stored message is still delivered to a new authorized subscriber |
+| MQTTV-13 | Anonymous build option | Release build, started with no credential configuration | No anonymous session is accepted; the startup log states that anonymous mode is off |
 
 ## Adoption
 
@@ -174,10 +188,125 @@ Whoever next touches an MQTT broker or broker-like component
 in the org implements the vectors as tests named after their
 ids (`MQTTV-01`…) alongside the code, the way `eos/net` is
 expected to adopt the `DNSV-*` vectors from
-`docs/dns-hardening.md`. If a conforming implementation
+[`dns-hardening.md`](dns-hardening.md). If a conforming implementation
 already exists for part of this surface, the adoption step is
 still the vectors — run them, and record the result against
 this note rather than re-litigating the requirements.
+
+## Messages are not permission
+
+The proposed EoS flow matrix (embeddedos-org/.github#44) sets two
+conditions for the MQTT lane that the requirements above do not
+state. Flow F05 (device event to broker) must survive broker loss
+and duplicate events. Flow F34 forbids that a broker
+acknowledgement or a retained message acts as permission to move
+an actuator.
+
+- **Requirement 7: commands are never retained.** The broker refuses a retained
+  publish on a request topic. A device ignores a request that
+  arrives with the retain flag set: it was stored earlier and says
+  nothing about what is wanted now.
+- **Requirement 8: duplicates are expected.** QoS 1 delivers at least once. A
+  consumer recognises a repeated event by the identity and sequence
+  in its envelope and applies it once. The MQTT packet identifier is
+  not suitable: it is reused.
+- **Requirement 9: broker loss changes nothing locally.** A device that loses the
+  broker keeps its defined local behaviour, queues events up to a
+  fixed bound, and does not run old requests after it reconnects.
+
+| # | Vector | Input shape | Expected behaviour |
+|---|---|---|---|
+| MQTTV-20 | Retained command | Authorized client publishes a request with the retain flag, then the device connects | Broker refuses the retained publish; a device that receives one anyway does not act |
+| MQTTV-21 | Duplicate event | The same QoS 1 event is delivered twice, the second time with another packet identifier | Applied once |
+| MQTTV-22 | Broker loss | The broker stops while the device has events to send, and returns after the queue bound is reached | Local control continues; the queue stays within its bound; dropped events are counted |
+| MQTTV-23 | Stale request after reconnect | A request is queued at the broker while the device is offline and expires before it reconnects | Device rejects it as expired and does not act |
+
+These ids start at 20 to leave room for the broker vectors above.
+MQTTV-21 to MQTTV-23 test the client, not the broker.
+
+# === docs/mqtt-topics-and-results.md ===
+
+# MQTT topics, envelope and results — what eNet takes from the EoS design
+
+**Status:** proposed. This note records what the EoS v10.2.1 design
+assigns to the MQTT lane, so that eNet's design record and `eos/net`
+work from the same text. The source is `docs/ecosystem/architecture.md`
+§5.2 in embeddedos-org/.github, which is itself proposed and still in
+review (embeddedos-org/.github#44). If they differ, the source wins.
+
+Nothing here is implemented. In `eos/net`, MQTT connect and disconnect
+work on host builds; publish, subscribe and the receive loop return
+`-1` (eos#268).
+
+## Topics
+
+```text
+eos/v1/{site}/{device}/{class}
+```
+
+| Class | Carries |
+|---|---|
+| `state` | Reported state |
+| `desired` | Desired state |
+| `telemetry` | Measurements; a newer one replaces an older one |
+| `events` | Events that must not be lost |
+| `requests` | Requests to a device |
+| `results` | Results of requests |
+| `health` | Health of the device |
+
+- Identifiers are checked and have a length limit before they are used
+  in a topic. An identifier never contains `/`, `+` or `#`: these would
+  change the topic levels and with them the access rules.
+- Topics and logs contain no secrets.
+- The access rules in
+  [mqtt-broker-hardening.md](mqtt-broker-hardening.md) apply. Its vectors
+  use `fleet/device-a/#` as an example of a granted prefix. In this scheme
+  the same grant is `eos/v1/{site}/{device}/#`.
+
+## Envelope
+
+Devices speak MQTT 3.1.1, which has no message expiry and no correlation
+data. Both travel in the payload, in the EC10 envelope (observation,
+request, result).
+
+| Need | Where it is in MQTT 5 | Where it is here |
+|---|---|---|
+| Expiry | Message Expiry Interval | EC10 envelope |
+| Matching a result to its request | Correlation Data | EC10 envelope |
+| Sender, epoch, sequence, time | not defined | EC10 envelope |
+
+A gateway may use MQTT 5 between its own services. It must not move
+expiry or correlation out of the envelope, because the device cannot
+read MQTT 5 properties. `eos/net` is the only MQTT client on a device.
+
+## Results (EC17)
+
+A broker acknowledgement means that the broker has the message. It does
+not mean that a device received the request, accepted it or carried it
+out. Only a message in the `results` class says that.
+
+Statuses: `received`, `authorized`, `accepted`, `executing`, `completed`,
+`rejected`, `expired`, `outcome_unknown`.
+
+`outcome_unknown` is a real answer. The sender uses it when a request may
+have been carried out but no result arrived. It reads the actual state
+first and never repeats the request blindly.
+
+## Time (EC18)
+
+- Local deadlines use a monotonic clock. Wall-clock time is used for
+  audit and certificate expiry, with its uncertainty stated.
+- After a restart a device starts a new epoch, reads its actual state and
+  treats earlier handles and leases as expired. A request from an earlier
+  epoch is rejected.
+- Queues for offline operation have a fixed bound and drop duplicates.
+
+## Open
+
+- The EC10 envelope for MQTT has no published schema yet, and EC17 and
+  EC18 have none at all (contract index in embeddedos-org/.github#44).
+- Bounds (identifier length, queue size, expiry) are not set by the
+  design. They belong to the implementation work in eos#268.
 
 # === docs/device-bridges.md ===
 
@@ -194,8 +323,8 @@ same everywhere, because bridges are network-facing by construction.
 |---|---|---|
 | **mcp2serial** (mcp2everything) | Serial-to-MCP bridge with Raspberry Pi Pico support | eNet's device story: agents talk to physical Pico 2s (pairs with the eos RP2350 board def `boards/rp2350.yaml`) |
 | **mcp2mqtt** / **mcp2tcp** | MQTT/TCP device bridges | eNet's device story: the pub/sub and stream transports agents use to reach fleets |
-| **modbus-mcp** | Modbus for industrial IoT | eNet's industrial angle: deterministic-comms lane (`docs/tsn-ethercat-lane.md`) extended to legacy industrial fieldbus |
-| **embedded-debugger-mcp** (probe-rs) | Embedded debugging over MCP | Debug transport: flash/verify/inspect on real targets through the same fabric agents use for everything else |
+| **modbus-mcp** | Modbus for industrial IoT | eNet's industrial angle: deterministic-comms lane ([`tsn-ethercat-lane.md`](tsn-ethercat-lane.md)) extended to legacy industrial fieldbus |
+| **embedded-debugger-mcp** (probe-rs) | Embedded debugging over MCP | Debug transport: verify/inspect on real targets through the same fabric agents use for everything else; flashing is started and approved by a person ([bridge-trust-zones.md](bridge-trust-zones.md)) |
 | **xds110_mcp_server** | TI debug probes | The TI board queue: XDS110 probes as the agent-visible debug surface for TI targets |
 
 ## Trust notes (apply to every bridge)
@@ -214,7 +343,7 @@ applies at each one:
 
 ## Relationship to the deterministic-comms lane
 
-`docs/tsn-ethercat-lane.md` covers deterministic on-wire comms
+[`tsn-ethercat-lane.md`](tsn-ethercat-lane.md) covers deterministic on-wire comms
 (TSN/EtherCAT for the FRDM-IMXRT1186-class hardware). The bridges in
 this document are the *agent-reachable* complement: TSN is how devices
 talk to each other deterministically; the bridges are how agents talk
@@ -444,6 +573,68 @@ the mcp2mqtt trial is **deferred by environment, not by
 evidence about the bridge** — no adopt/defer/reject decision
 about mcp2mqtt itself is taken or implied by this entry.
 
+# === docs/bridge-trust-zones.md ===
+
+# Trust zones of the bridge and agent-surface notes
+
+**Status:** proposed. The bridge and agent-surface notes are older than
+the EoS v10.2.1 design. This note places their roles in its trust zones
+(ADR-207) and names the rules that follow. The design is proposed and
+still in review (embeddedos-org/.github#44). Nothing here is implemented.
+
+## Zones used here
+
+| Zone | Who runs there |
+|---|---|
+| Z0 | The device controller. It owns its outputs |
+| Z1 | Trust, policy and audit (eSec) |
+| Z2 | Restricted local services, such as the MQTT broker |
+| Z3 | Agents, MCP and third-party code |
+| Z4 | Maintenance and update |
+| Z5 | Engineering, CI and lab |
+| Z6 | Site, fleet and cloud administration |
+
+## Roles
+
+| Role | Note | Zone |
+|---|---|---|
+| Device MQTT client (`eos/net`) | [mqtt-broker-hardening.md](mqtt-broker-hardening.md) | Z0 |
+| MQTT broker | [mqtt-broker-hardening.md](mqtt-broker-hardening.md) | Z2 |
+| mcp2mqtt, mcp2tcp, modbus-mcp, mcp2serial | [device-bridges.md](device-bridges.md), [mcp-bridge-evaluation.md](mcp-bridge-evaluation.md) | Z3 |
+| Bench broker and stub endpoint of the trials | [mcp-bridge-trial-plan.md](mcp-bridge-trial-plan.md) | Z5 |
+| embedded-debugger-mcp, xds110_mcp_server | [device-bridges.md](device-bridges.md) | Z5 only |
+| Hub MCP server | [ehub-pro-agent-surface.md](ehub-pro-agent-surface.md) | Z3 |
+| Hub cloud backend | [ehub-pro-agent-surface.md](ehub-pro-agent-surface.md) | Z6 |
+
+## Rules that follow
+
+1. **No direct route to an output (ADR-207 decision 2).** A bridge call is
+   a request. eFlow and eSec decide whether it is allowed, and the device
+   controller checks mode, sensor state, bounds, epoch and deadline
+   itself. This holds for the "one non-safety write topic" of the
+   mcp2mqtt trial, for `set_params` of the hub server, and for Modbus
+   writes. A topic access rule alone is not enough.
+2. **Admission to Z3 (EI14).** Before it is part of a product profile, a
+   bridge needs its own identity, a tool allowlist, no ambient
+   credentials, budgets for tokens, spend, time and device use, and tests
+   of its boundary. The provenance checklist in
+   [mcp-bridge-evaluation.md](mcp-bridge-evaluation.md) covers identity,
+   allowlist and credentials. It does not cover budgets or boundary tests.
+3. **No irreversible operation by an agent (ADR-205 decision 9).** An
+   autonomous agent does not program, erase, set fuses or sign. For the two
+   debug-probe bridges this leaves inspection. "Flash" in the bridge table
+   means a step that a person starts and approves.
+4. **Debug probes stay in the lab.** A probe reaches memory and registers
+   directly, past every check of rule 1. The debug-probe bridges are not
+   part of a gateway or product profile.
+
+## Open
+
+- Rule 1 depends on Z1, which has no implementation. Until it has one, a
+  bridge that writes can run only on a bench.
+- Who owns protocol bridges behind MCP is an open decision of the design
+  (OD-13).
+
 # === docs/lorawan-study.md ===
 
 # LoRaWAN study — native backend pattern + hardware-bridge pairing
@@ -480,7 +671,7 @@ LoRaMac-node dependency. The design lessons for eNet:
    the channel plan as data, not code branches.
 4. **No Semtech dependency.** The old approach (LoRaMac-node as an
    external component) is exactly what Zephyr removed. A native backend
-   keeps the security story (eSec: key storage for AppKey/NwkKey) inside
+   keeps the security story (eSec: key storage for the AppKey) inside
    the org's audit boundary.
 
 ## What eNet would need
@@ -488,8 +679,11 @@ LoRaMac-node dependency. The design lessons for eNet:
 - A `LoRaMac` backend in `eos/net/` implementing join (OTAA), confirmed/
   unconfirmed uplink, and the Class A receive windows.
 - Region channel-plan data files (EU868 first — the Zephyr-validated one).
-- Key provisioning story: AppKey/NwkKey via eSec key management, never
-  baked into firmware images in the repo.
+- Key provisioning story: the root key via eSec key management, never
+  baked into firmware images in the repo. LoRaWAN 1.0.x has one root
+  key, the AppKey. The NwkKey exists only in 1.1, where it takes over
+  the join; it is needed only if the 1.1 question below is decided
+  that way.
 - Duty-cycle enforcement in the backend (regulatory, not optional).
 
 ## Hardware-bridge pairing (agent fabric)
@@ -537,14 +731,17 @@ ecosystems (Apple Home, Google Home, Alexa, SmartThings).
 |---|---|---|
 | Radio | 802.15.4 (Thread), Wi-Fi, Ethernet | Link technologies eNet claims; BLE is claimed, not shipped (see audit note below) |
 | Mesh | Thread 1.3/1.4 | Needs a Thread stack — OpenThread is the reference |
-| Commissioning | BLE (Matter commissioning) | Every Matter device commissions over BLE first |
+| Commissioning | BLE, or DNS-SD on the IP network | Thread devices and most Wi-Fi devices are commissioned over BLE; a device that is already on the IP network (Ethernet, for example) is found by DNS-SD and needs no BLE |
 | Application | Matter (application clusters, data model) | Needs the Matter SDK or a subset |
 | Security | PASE/CASE session establishment, DAC attestation | Ties directly to eSec (key management, attestation) |
 
 Key point: **Thread is not a Matter alternative — it is Matter's
 low-power transport.** A "Matter over Thread" device uses BLE to get
 commissioned, then operates over the Thread mesh. eNet cannot do Matter
-without both a BLE story and a Thread story.
+over Thread without both a BLE story and a Thread story. A Matter device
+on Ethernet needs neither, which makes it a possible first target while
+eos has no working BLE (prerequisite 1 below). That option is recorded
+here, not decided.
 
 ## Version pins (SH3, 2026-11-11)
 
@@ -569,15 +766,18 @@ without both a BLE story and a Thread story.
 
 - **ESP32-H2** — 802.15.4 + BLE 5 (LE); Espressif's Thread/Zigbee vehicle.
   No Wi-Fi: a pure 15.4 end-device chip.
-- **ESP32-C5** — 802.15.4 + Wi-Fi 6 + BLE; the first Espressif chip that can
-  be a Thread end-device *and* a Wi-Fi Matter device in one SKU.
+- **ESP32-C6** — 802.15.4 + 2.4 GHz Wi-Fi 6 + BLE; can be a Thread
+  end-device *or* a Wi-Fi Matter device in one SKU. Selected as the
+  eHub-Pro hub radio ([ehub-pro-spec.md](ehub-pro-spec.md) §8.2).
+- **ESP32-C5** — the same three radios, with dual-band (2.4 and 5 GHz)
+  Wi-Fi 6.
 - **nRF54 series** (Nordic) — Thread + BLE + Matter SDK support is Nordic's
   home turf; relevant if eNet ever targets Nordic silicon.
 
 ## What eNet's commissioning story would need
 
-1. **BLE commissioning bearer** — Matter commissioning happens over BLE
-   (GATT). Status, audited 2026-11-08 (SH1, `docs/ble-commissioning-audit.md`;
+1. **BLE commissioning bearer** — for Thread and Wi-Fi devices, Matter
+   commissioning happens over BLE (GATT). Status, audited 2026-11-08 (SH1, [`ble-commissioning-audit.md`](ble-commissioning-audit.md);
    eNet #9 merged 2026-11-09): NOT MET. The BLE link layer lives in eos, not eNet, and eos has no working
    BLE link layer: `hal/include/eos/hal_extended.h:199-221` declares the BLE API
    with no GATT service/characteristic API, and the only implementation,
@@ -616,13 +816,12 @@ do not attempt the full stack at once.
 - Espressif ESP-Matter SDK — the fastest path to a working demo on H2/C5
 - eSec — Device attestation and key management (co-design required)
 
-
 # === docs/subghz-three-way-plan.md ===
 
 # Sub-GHz three-way plan
 
-Date: 2026-10-07. Sibling to `docs/lorawan-study.md` and
-`docs/matter-thread-note.md`.
+Date: 2026-10-07. Sibling to [`lorawan-study.md`](lorawan-study.md) and
+[`matter-thread-note.md`](matter-thread-note.md).
 
 ## The three lanes
 
@@ -650,12 +849,13 @@ commits to a dual-stack story:
 - **Interference testing in EoSim** — simulate the mixed-band environment
   before it is built (pairs with the M5Stack SX1262 radio platform def).
 
-## Watch: Apple Oct 13
+## Open follow-up: Apple's October 13 event
 
-Apple's Oct-13 home-hub event is expected to cover smart-home hardware and
-LG-built Thread/Matter accessories. If Apple ships Thread as the default
-home radio, the **Thread Border Router story becomes table stakes** for any
-eNet smart-home positioning. Revisit this doc after the event.
+This plan was to be revisited after Apple's home event of 2026-10-13. The
+event has passed, and its outcome has not been checked against Apple's own
+pages or recorded here. The question to answer: do the products announced
+there act as Thread border routers? If they do, the **Thread Border Router
+story becomes table stakes** for any eNet smart-home positioning.
 
 # === docs/tsn-ethercat-lane.md ===
 
@@ -676,7 +876,8 @@ Two October 2026 boards make this lane concrete instead of aspirational:
   board carries both the TSN endpoint and the EtherCAT master story,
   plus the motor it would drive.
 - **Upbeat Bluemag Pi** -- SiFive E3 (flight-critical) + E2 (AI/system)
-  RISC-V flight controller with onboard AI, demoing at CEATEC Oct 13-16.
+  RISC-V flight controller with onboard AI, announced for CEATEC,
+  October 2026.
   Onboard-AI flight control needs deterministic comms between the
   real-time core and the AI core -- exactly the TSN use case.
 
@@ -698,17 +899,18 @@ until an endpoint ships.
 
 ## Watch items
 
-- **CEATEC Oct 13-16**: Bluemag Pi demo -- watch for published
-  latency/jitter numbers on the E3/E2 split; they become eNet's
-  reference budgets.
-- **Apple Oct-13 hub event**: Thread/Matter watch (separate lane, but
-  the hub is a TSN-adjacent time-sync story for the home).
+- **Bluemag Pi latency numbers**: CEATEC (2026-10-13 to 16) has passed.
+  A web search on 2026-12-23 found launch coverage but no published
+  latency or jitter numbers for the E3/E2 split, so eNet has no
+  reference budget from it yet.
+- **Apple's October 13 event**: tracked in
+  [subghz-three-way-plan.md](subghz-three-way-plan.md).
 
 ## Cross-references
 
 - EoSim `eosim/platforms/nxp-frdm-imxrt1186/platform.yml` -- the board def.
 - EoSim `eosim/platforms/bluemag-pi/platform.yml` -- the board def.
-- `docs/subghz-three-way-plan.md` -- the wireless lane (complementary, not competing).
+- [`subghz-three-way-plan.md`](subghz-three-way-plan.md) -- the wireless lane (complementary, not competing).
 
 ## Hardware anchor: i.MX RT1186 TSN switch profile
 
@@ -785,7 +987,7 @@ third-party ecosystem calls, per the org's MCP/API rule.
 | Alexa | Two distinct surfaces — §3.1 | Matter lane, or a cloud endpoint decision |
 | Google Home | Matter (local) / Google Home APIs | Matter lane |
 | Apple HomeKit | Matter (local) / HomeKit accessory protocol | Matter lane |
-| Home Assistant | Matter (local) / MQTT + API integrations | Matter lane; eos MQTT client (eos#199) for the MQTT surface |
+| Home Assistant | Matter (local) / MQTT + API integrations | Matter lane; eos MQTT client (eos#268) for the MQTT surface |
 | SmartThings | Matter (local) / SmartThings APIs | Matter lane |
 
 The pattern in the table is the plan's core claim: **four of
@@ -802,8 +1004,11 @@ once.** Each step is independently shippable and testable:
 
 1. **BLE commissioning bearer** — Matter commissioning happens
    over BLE (GATT): advertising the discriminator, the GATT
-   service for PASE. eNet's BLE story must support the
-   commissioning window before anything above it can exist.
+   service for PASE. Audited 2026-11-08
+   ([ble-commissioning-audit.md](ble-commissioning-audit.md)): eos
+   has BLE declarations and failing stubs only, so this step is
+   not met on hardware. The simulation in step 3 does not wait
+   for it.
 2. **OpenThread port** — for at least one 802.15.4-capable
    target; the note names ESP32-H2 as the natural first target
    (802.15.4 + BLE 5, no Wi-Fi — a pure 15.4 end device).
@@ -812,7 +1017,8 @@ once.** Each step is independently shippable and testable:
 3. **Simulated border router in EoSim** — Thread meshes need a
    border router to reach IP networks; EoSim simulates one
    before hardware exists, so steps 4–5 can be developed
-   against it. The simulated border router targets Thread 1.4. Thread 1.4 is the target version; any certification-cutoff claim is out of scope for this lock until verified against a Thread Group certification notice.
+   against it. Landed 2026-11-10 (EoSim
+   `docs/thread-border-router.md`). The simulated border router targets Thread 1.4. Thread 1.4 is the target version; any certification-cutoff claim is out of scope for this lock until verified against a Thread Group certification notice.
 4. **PASE/CASE via eSec** — session establishment, plus the
    Device Attestation Certificate (DAC) chain commissioning
    requires. This is eSec's domain (key provisioning,
@@ -916,7 +1122,7 @@ Could a third party lift only the home-systems piece? The
 piece is a set of API-layer contracts (§1's platform surfaces)
 over the Matter lane — a lifter would need: the `eos` net API
 (the contract in `net.h`, including the MQTT client tracked
-as eos#199 for the Home Assistant MQTT surface), an OpenThread
+as eos#268 for the Home Assistant MQTT surface), an OpenThread
 port for their silicon, and eSec's attestation surface for
 DAC/PASE/CASE. The coupling that honesty requires naming: the
 attestation dependency is real design coupling, not an
@@ -926,9 +1132,11 @@ specifically if the contract is honoured. No other hidden
 coupling was found in the notes; if a slice discovers one, it
 is recorded here, not papered over.
 
-## 7. First implementable slice (named, not landed here)
+## 7. First implementable slices (both landed)
 
-**Slice 1: BLE commissioning-bearer audit.** A read-only audit
+**Slice 1: BLE commissioning-bearer audit.** Landed 2026-11-09
+(eNet #9): [ble-commissioning-audit.md](ble-commissioning-audit.md).
+Scope as planned: a read-only audit
 of what BLE support actually exists today in `eos` (advertising,
 GATT services, the `net.h` transport claims) against §2 step
 1's requirements, written up as a gap note in this repo.
@@ -938,7 +1146,12 @@ gap list, which is what step 2's port then works against.
 
 **Slice 2 (after slice 1): EoSim border-router simulation
 spec** — the §2 step 3 design, in EoSim's repo, against the
-audit's findings.
+audit's findings. Landed 2026-11-10 as a working simulation, with
+the bearer modelled apart from eos BLE.
+
+The steps of §2 that are still open are the real BLE backend with a
+GATT API in eos, the OpenThread port, PASE/CASE with eSec, and the
+minimal application.
 
 No protocol-stack or endpoint code is part of this scoping
 slice, and none of §3's inputs is presented as decided.
@@ -1090,7 +1303,11 @@ commissioning helpers themselves are **eBuild subcommands** —
 tooling lives with the build tool, not in eNet. eNet keeps the
 profile/contract only: it states the requirements those eBuild
 subcommands must satisfy, and owns no builder/flasher
-implementation. The contract requirement from this section: the
+implementation. Writing firmware to a device is a separate step with
+a separate authority: the proposed EoS design (contract EC09, ADR-205
+decision 6) wants one programming owner, not chosen yet, so an eBuild
+subcommand asks that owner to program a device and does not become a
+second one. The contract requirement from this section: the
 eBuild home subcommands must **pin and audit their JSON stack**
 — exact versions, CVE watch, update path that does not require
 reflashing devices — with the same discipline as on-device code.
@@ -1147,7 +1364,7 @@ when citing this note.
 # SH1 — BLE commissioning-bearer audit + H4 port-vs-simulate decision
 
 > Status: decision record, 2026-11-08. Audit of the eos BLE stack against
-> prerequisite 1 of `docs/matter-thread-note.md`. Growth-backlog item SH1
+> prerequisite 1 of [`matter-thread-note.md`](matter-thread-note.md). Growth-backlog item SH1
 > (2026-11-06). Home: eNet. No code in this slice; docs/decision only.
 
 ## Decision (one sentence)
@@ -1159,7 +1376,7 @@ it is a separate, larger prerequisite H4 must not wait on.**
 
 ## What was audited
 
-- Prerequisite 1 of `docs/matter-thread-note.md`: "BLE commissioning
+- Prerequisite 1 of [`matter-thread-note.md`](matter-thread-note.md): "BLE commissioning
   bearer — Matter commissioning happens over BLE (GATT). eNet's BLE link
   layer must support the commissioning window (advertising the
   discriminator, GATT service for PASE)."
@@ -1279,8 +1496,8 @@ corrected in this same PR:
 
 ## References
 
-- `docs/matter-thread-note.md` (prerequisite 1; corrected in this PR)
-- `docs/ehub-pro-spec.md` §5 (BLE caveat: "GATT PASE service
+- [`matter-thread-note.md`](matter-thread-note.md) (prerequisite 1; corrected in this PR)
+- [`ehub-pro-spec.md`](ehub-pro-spec.md) §5 (BLE caveat: "GATT PASE service
   UNVERIFIED" — now answered: no GATT service exists) and §8 gap-map
   row "BLE PASE bearer — Example exists; GATT PASE service UNVERIFIED"
   (now answered; the gap-map row itself is updated by the gap-map
@@ -1385,7 +1602,7 @@ is taken by this spec.
 | Z-Wave | 700 | datasheet fact |
 | BLE | 5.3 | datasheet fact; BLE commissioning bearer FIRST per plan §2 step 1 (see §5 caveat) |
 | Wi-Fi | 6 | datasheet fact |
-| MQTT | eos #199 client | dependency (eos#199) — cloud chain only, see §7 |
+| MQTT | eos MQTT client | dependency (eos#268, open) — cloud chain only, see §7 |
 
 No row in this table is `shipped` or `supported`. Every
 `target` row is a design target, not a stack that exists.
@@ -1400,8 +1617,8 @@ No row in this table is `shipped` or `supported`. Every
   v1 device set. Cluster IDs are pinned at gap-map stage in §8
   (§8.1): On/Off 0x0006 + Level Control 0x0008 and Thermostat
   0x0201 are first-party-verified; the doorbell/camera device
-  types are UNKNOWN (no Camera/Doorbell device type in the CSA
-  Device Library read) and stay unpinned.
+  types have candidates from Device Library 1.5.1 (§8.1) and stay
+  unpinned until the 1.6.1 Device Library is read.
 - Hub-local visibility: an eApps hub-app queue item (not
   built by this spec; queued for the bundle's app step).
 - Hub-local analytics (v1; see §7).
@@ -1422,7 +1639,7 @@ sequence.
 
 BLE caveat (mandatory): eos has a BLE example
 (`examples/ble-sensor/` in eos), but the SH1 audit
-(`docs/ble-commissioning-audit.md`; eNet #9 merged 2026-11-09)
+([`ble-commissioning-audit.md`](ble-commissioning-audit.md); eNet #9 merged 2026-11-09)
 has answered the audit question: eos BLE is declarations-only
 — the API in `hal/include/eos/hal_extended.h:199-221` has no
 GATT service/characteristic API and the only implementation
@@ -1449,8 +1666,8 @@ of any kind is made here.
 ## 7. Cloud chain + self-check chain (Verify-stage definition)
 
 Chain: eHub-Pro → peer devices (Thread mesh + Wi-Fi) →
-cloud messaging (MQTT via eos #199 — sequenced AFTER #199
-Slice 3; this spec does not assume MQTT exists) → user
+cloud messaging (MQTT via the eos client — sequenced AFTER
+slice 3, eos #268; this spec does not assume MQTT exists) → user
 visibility (hub app, eApps queue item) → hub-local analytics
 (v1; cloud analytics explicitly out of v1).
 
@@ -1474,23 +1691,24 @@ already in the repo or a cited first-party source, verified
 blocked/unknown with the blocker named — nothing is invented.
 Status key: OPEN = gap known, work not started; BLOCKED = a named
 prerequisite must land first; UNKNOWN = the evidence to decide
-does not exist yet; PARTIAL = a sim or partial piece exists, the
-hardware/real piece does not.
+does not exist yet; PARTIAL = a sim, contract or other partial piece
+exists, the hardware/real piece does not.
 
 | Area | Has today (evidence) | Missing | Owner repo | Status |
 |---|---|---|---|---|
 | Matter stack | Nothing shipped (home-systems plan §1; [matter-thread-note.md](matter-thread-note.md): "no stack, no port") | Full stack — Matter SDK or a subset; PASE/CASE via eSec; On/Off + LevelControl first (plan §2 step 5) | eos / eNet | OPEN — blocked on BLE prerequisite 1 + OpenThread port (see rows below) |
 | Thread stack | Nothing shipped (same sources) | OpenThread port; ESP32-H2 is the natural first target (802.15.4 + BLE 5, no Wi-Fi); BR-certification-only rule in force since Jan 1, 2026, so any border-router claim is a Thread 1.4 claim | eos / eNet | OPEN |
-| Matter application clusters (v1) | Pinned — see §8.1 | Doorbell/camera device types (UNKNOWN, see §8.1) | eNet | PARTIAL |
-| MQTT client | Codec core, slice 1 (`eos/net/src/mqtt_codec.c`, 14,106 B) + slice 2 connect/disconnect state machine (eos #212; handle table, DISCONNECTED → CONNECTING → CONNECTED → DISCONNECTING, fake-broker tests in `eos/tests/test_net.c`) | Slice 3 — publish / subscribe / loop + keep-alive (`eos/net/src/net.c`: `TODO(#199 slice 3)`; publish, subscribe, unsubscribe, loop still return -1). No open tracker: eos #199 closed 2026-10-30 after slice 2, although its design doc (`eos/docs/eos-mqtt-client-design.md` §7) says it closes when slice 3 lands. Until slice 3 lands nothing sends PINGREQ, so a broker drops an idle connection after 1.5 × keepalive_sec (MQTT-3.1.2-24). | eos | OPEN — slice 3 needs a tracker |
+| Matter application clusters (v1) | Pinned — see §8.1 | Doorbell/camera pins against the 1.6.1 Device Library (candidates known, see §8.1) | eNet | PARTIAL |
+| MQTT client | Codec core, slice 1 (`eos/net/src/mqtt_codec.c`, 14,106 B) + slice 2 connect/disconnect state machine (eos #212; handle table, DISCONNECTED → CONNECTING → CONNECTED → DISCONNECTING, fake-broker tests in `eos/tests/test_net.c`) | Slice 3 — publish / subscribe / loop + keep-alive (`eos/net/src/net.c`: `TODO(#199 slice 3)`; publish, subscribe, unsubscribe, loop still return -1). Tracker: eos #268 (open); eos #199 closed 2026-10-30 after slice 2. Until slice 3 lands nothing sends PINGREQ, so a broker drops an idle connection after 1.5 × keepalive_sec (MQTT-3.1.2-24). | eos | OPEN — slice 3 tracked by eos #268 |
 | DAC / attestation | Requirements only (§5). eSec owns attestation, key management, device identity and secure storage as scope (eSec README); eos `services/crypto/` has AES + SHA-256/512 passing NIST vectors, RSA/ECC verification still stubs | Provisioning + certificate storage design — the eSec CY1 co-design, still pending (EoSim `docs/thread-border-router.md`: "Device identity provisioning is the eSec CY1 co-design, still pending") | eSec + eNet | BLOCKED on CY1 co-design |
+| Closure controller surface | Evaluated 2026-12-05 (SH11, [ehub-pro-closure-eval.md](ehub-pro-closure-eval.md)): Closure Controller 0x023E, client of Closure Control 0x0104, for third-party garage doors, gates and roof windows. No Closure end device in the cast | Closure Control client, basic level first; needs a working Matter controller | eNet (surface) + eos / eNet (client) | OPEN — candidate; blocked on the Matter stack row |
 | Radio simulation | H4 LANDED 2026-11-10 (EoSim `docs/thread-border-router.md`; `ThreadBorderRouter` + `MatterCommissioning` in `eosim/engine/native/peripherals/thread.py`; product simulator `thread_border_router` with scenarios `commission_device`, `mesh_map`, `commission_timeout`; `tests/unit/test_thread_border_router.py`) | Real 802.15.4 radio (explicitly not simulated); PASE cryptography (the passcode comparison is a sim placeholder); DAC behavior; NFC as a second commissioning bearer (documented, not implemented) | EoSim | PARTIAL — sim exists, hardware path still open |
 | BLE PASE bearer | Audit answered (SH1, eNet #9, [ble-commissioning-audit.md](ble-commissioning-audit.md)): declarations-only, no GATT API; H4 SIMULATE decision decouples the sim from eos BLE | Real BLE backend + GATT API + nrf52 BSP in eos (prerequisite 1, still unmet) | eos / eNet | BLOCKED on prerequisite 1 |
-| Hub radio hardware | Datasheet protocol rows only (Matter 1.6.1 target, Zigbee 3.0, Z-Wave 700, BLE 5.3, Wi-Fi 6, Thread 1.4 target); hub connectivity lists GbE + USB only. **SH7 pin (2026-11-21): Espressif ESP32-C6 is the certified platform for the hub radio** — the Thread border router + Zigbee bridge bearer (see §8.2) | Radio module/integration on the hub + certification evidence for the ESP32-C6 in this role — the platform is pinned, the module and its certification record are still to be specified | ePhysicalAI-PCB-Hardware-Designs + eNet | OPEN — platform pinned 2026-11-21 (SH7); was UNKNOWN (blocker: ePhysicalAI-PCB-Hardware-Designs datasheet radio-module line or a USB-radio decision) |
+| Hub radio hardware | Datasheet protocol rows only (Matter 1.6.1 target, Zigbee 3.0, Z-Wave 700, BLE 5.3, Wi-Fi 6, Thread 1.4 target); hub connectivity lists GbE + USB only. **SH7 pin (2026-11-21): Espressif ESP32-C6 is the certified platform for the hub radio** — the Thread border router + Zigbee bridge bearer (see §8.2) | Radio module/integration on the hub + certification evidence for the ESP32-C6 in this role — the platform is pinned, the module and its certification record are still to be specified | ePhysicalAI-PCB-Hardware-Designs + eNet | PARTIAL — platform pinned 2026-11-21 (SH7), bring-up contract merged 2026-11-24 (SH9, eNet #22); module, host daemon and hardware bring-up still open |
 | Zigbee bridge | Hub/coordinator first mode chosen (§2); the bridge pattern exists for other protocols ([device-bridges.md](device-bridges.md): mcp2serial, mcp2mqtt, modbus) | No Zigbee coordinator/bridge implementation; native stack explicitly undecided; closing evidence (a named deployment the hub story cannot serve) does not exist | eNet | OPEN |
 | Z-Wave | Datasheet row + [home-systems-plan.md](home-systems-plan.md) §3.3 research gap | Study in the shape of the LoRaWAN study (licensing + silicon + stack read from first-party sources); sequenced after plan §2 steps 1–2 | eNet | UNKNOWN — research gap |
 | Hub app | Queue item only (§4, §7); no tracker found (eApps title search "hub": 0 hits), no code | The app itself | eApps | OPEN — blocked on the Matter lane (nothing to show yet) |
-| Voice (H6) | Scoping done 2026-11-13 (eVera `docs/hub-voice-split-scoping.md`, eVera #87 / PR #86); local pipeline read (webrtcvad VAD, faster-whisper STT, "hey vera" wake word, pyttsx3 TTS); HA 2026.11 two-way audio is camera/doorbell talk-back only, not a voice-command path (§9) | Intent → Matter-cluster mapping (does not exist); capability-scoping per eSec Controls 7–9 | eVera + eNet | OPEN |
+| Voice (H6) | Scoping done 2026-11-13 (eVera `docs/hub-voice-split-scoping.md`, eVera #87 / PR #86); local pipeline read (webrtcvad VAD, faster-whisper STT, "hey vera" wake word, pyttsx3 TTS); HA 2026.11 two-way audio is camera/doorbell talk-back only, not a voice-command path (§9); surfaces split into Matter-local and Alexa Skill 2026-11-24 ([ehub-pro-voice-split.md](ehub-pro-voice-split.md)) | Intent → Matter-cluster mapping (does not exist); capability-scoping per eSec Controls 7–9 | eVera + eNet | OPEN |
 
 ### 8.1 Matter application clusters — pinned IDs (first-party)
 
@@ -1508,10 +1726,13 @@ doorbell/camera question below.
 | eThermostat | Thermostat 0x0301 | Thermostat 0x0201 (M) — §9.2.4 |
 | eSpeaker-AI (volume only) | Speaker 0x0022 | Volume control via the Speaker endpoint — §10.4 |
 
-UNKNOWN — eDoorbell / eCamera-Home: no Camera or Doorbell
-device type exists in the CSA Device Library R1.1 read for this
-slice (text search of the document returns no match for either).
-Their Matter device types and clusters stay UNPINNED. Blocker:
+CANDIDATE, not pinned — eDoorbell / eCamera-Home: Device Library
+R1.1 has no Camera or Doorbell device type, but Device Library
+1.5.1 (CSA 23-27351) does. The SH13 evaluation
+([ehub-pro-child-nightvision-eval.md](ehub-pro-child-nightvision-eval.md)
+§2.2) names Camera 0x0142 as the candidate for eCamera-Home and
+Video Doorbell 0x0143 for eDoorbell. Device types and clusters
+stay UNPINNED. Blocker:
 read the Matter 1.6.1 Device Library for camera/doorbell device
 types before pinning anything for the doorbell or the camera. Do
 not map them to Door Lock or any other device type by analogy.
@@ -1522,7 +1743,7 @@ not map them to Door Lock or any other device type by analogy.
 - **Scope of the pin:** the radio platform only. It does not change the hub SoC (NXP i.MX 8M Mini, §1), the Matter 1.6.1 / Thread 1.4 target lock (§3), or the Thread border router + Zigbee bridge roles (§2).
 - **What this does not claim:** no certification is claimed by this pin — no Matter or Thread certification record for the ESP32-C6 in this hub role is cited here, and none is asserted. The module/integration and its certification evidence are still to be specified (see the Hub radio hardware row above).
 - **No conflict:** §8 named no other certified platform before this pin — the Hub radio hardware row previously recorded the radio as unspecified (UNKNOWN). Nothing was replaced.
-- **Bring-up contract (SH9, 2026-11-23):** the hub-radio bring-up contract for this pin is [ehub-pro-c6-radio-bringup.md](ehub-pro-c6-radio-bringup.md) — C6 as 802.15.4 RCP to the i.MX 8M Mini host, esp-thread-br as reference, Thread 1.4 + Matter 1.6.1. On its merge, smart-home-iot moves gap-mapped → building.
+- **Bring-up contract (SH9, 2026-11-23):** the hub-radio bring-up contract for this pin is [ehub-pro-c6-radio-bringup.md](ehub-pro-c6-radio-bringup.md) — C6 as 802.15.4 RCP to the i.MX 8M Mini host, esp-thread-br as reference, Thread 1.4 + Matter 1.6.1. Merged 2026-11-24 (eNet #22), which moved smart-home-iot gap-mapped → building.
 
 ## 9. Voice pointer (H6, scoping done 2026-11-13 — one section)
 
@@ -1544,6 +1765,9 @@ candidate Matter-local voice command path; the intent →
 Matter-cluster mapping it needs does not exist yet, and any
 command it issues must be capability-scoped per eSec Controls
 7–9. The Alexa cloud-endpoint path is explicitly NOT proposed.
+Transport, authentication and operating cost of the two surfaces
+are compared in [ehub-pro-voice-split.md](ehub-pro-voice-split.md)
+(2026-11-24).
 
 Home Assistant 2026.11 correction (drift fixed 2026-11-13):
 two-way audio SHIPPED in 2026.11 (released 2026-11-04,
@@ -1585,10 +1809,10 @@ Closes #21) — ESP32-C6 pinned as the certified platform for
 the hub radio. This contract names the silicon, the wire, and
 the host side; it builds no radio and claims no certification.
 
-Pipeline position: on merge of this contract, smart-home-iot
-moves gap-mapped → building — the first build-stage slice.
-The radio row of the spec §8 gap map (Hub radio hardware)
-moves OPEN → PARTIAL: the platform is pinned (SH7) and the
+Pipeline position: this contract merged 2026-11-24 (eNet #22),
+so smart-home-iot moved gap-mapped → building — the first
+build-stage slice. The radio row of the spec §8 gap map (Hub
+radio hardware) is PARTIAL: the platform is pinned (SH7) and the
 bring-up contract now exists (SH9); what remains is the
 module/integration on the hub, the host-side daemon, and the
 hardware bring-up itself.
@@ -1630,8 +1854,8 @@ Linux-capable (§1 of the spec) and already carries GbE, the
 hub app, and the MQTT cloud chain (§7); putting the Thread
 stack on the host keeps the Matter controller, the border
 router, and the cloud chain in one place, under one OS, with
-one update story. The C6 contributes exactly one thing — a
-certified 802.15.4 radio — and contributes it without
+one update story. The C6 contributes exactly one thing — an
+802.15.4 radio — and contributes it without
 sharing its RF path with Wi-Fi, because in this split the C6
 runs no Wi-Fi at all.
 
@@ -1760,7 +1984,13 @@ The host owns everything the RCP does not:
    and flashed to the RCP on first boot). RCP firmware is
    signed like any other firmware the hub ships (foundation
    signing story; a bitstream/firmware-blob distinction does
-   not apply — the RCP image is code).
+   not apply — the RCP image is code). In the proposed EoS
+   design this is a programming operation under contract EC09:
+   it runs with maintenance authority (zone Z4), checks the
+   target and the image first, and is not available to an agent
+   or to the ordinary hub services. The recovery re-flash in §8
+   follows the same rule. Who owns programming is open there
+   (EI21).
 5. **Watchdog + recovery** — detects a dead Spinel link
    (§8) and recovers it without operator action where
    possible.
@@ -1934,10 +2164,10 @@ is NOT the default. Gains and losses:
   Matter controller + hub app + cloud chain alongside a
   Thread stack. The single-SoC shape is a border router, not
   a household Matter controller + bridge + app.
-- **The certification path changes.** The SH7 pin inherits
-  certification through the C6 as a radio platform; a
-  single-SoC C6 hub would need its own Matter controller
-  certification story, which does not exist in this program.
+- **The certification path changes.** In the RCP split the C6
+  is only the radio platform; a single-SoC C6 hub would also
+  need a Matter controller certification story of its own.
+  Neither shape has a certification record today (§11).
 - **The Zigbee leg gets harder, not easier.** One radio
   already time-shares Thread and Zigbee in the RCP split;
   adding Wi-Fi to the same radio is a third time-share
@@ -2003,8 +2233,8 @@ there, not re-read here)**
 - Zigbee coordinator firmware on the C6, Thread/Zigbee
   time-share, and channel plan (§7 follow-up).
 - Any certification record for the ESP32-C6 in this hub
-  role (none cited; none asserted — SH7 pin inherits, it
-  does not certify).
+  role (none cited; none asserted — the SH7 pin selects a
+  platform, it does not certify one).
 - UART vs SPI final choice for the hub module (UART first
   for bring-up, SPI preferred for latency; pick at module
   time).
@@ -2034,9 +2264,9 @@ exists.
 Status: scoping 2026-11-24 (H6, growth backlog; smart-home-iot domain step).
 Home repo: eNet (home-systems track owner). Voice surface owner: eVera.
 Refs: eNet #7 (#7 stays open across the track's slices by design);
-`docs/home-systems-plan.md` §3.1 (the distinction this scopes);
-`docs/ehub-pro-spec.md` (hub spec); `docs/ehub-pro-c6-radio-bringup.md`
-(SH9, eNet #22 — see open dependency below). No Alexa endpoint is
+[`home-systems-plan.md`](home-systems-plan.md) §3.1 (the distinction this scopes);
+[`ehub-pro-spec.md`](ehub-pro-spec.md) (hub spec); [`ehub-pro-c6-radio-bringup.md`](ehub-pro-c6-radio-bringup.md)
+(SH9, eNet #22, merged 2026-11-24 — see §5). No Alexa endpoint is
 proposed by this document. Nothing here is `shipped` or `supported`.
 
 ## 1. The split, in one paragraph
@@ -2058,7 +2288,7 @@ certification relationship — and it is **not decided here**.
 | Auth | Matter fabric credentials: PASE commissioning, attestation, NOC, CASE. No Amazon account, no OAuth, no vendor cloud credential. |
 | On-device vs cloud | On-device / on-LAN. The hub (i.MX 8M Mini host + ESP32-C6 RCP radio, per SH9) runs the Matter controller and border router; nothing leaves the home for a command to execute. |
 | What the org operates | Nothing beyond the hub software itself. No hosted service, no account system. |
-| What it requires | The SH9 radio row (open dependency, §5); the Matter controller on the hub host; the Matter 1.6.1 pin (spec §3); a Matter server recent enough for the device classes used (HA's own caveat for cameras, §4). |
+| What it requires | The SH9 radio (contract merged, hardware open, §5); the Matter controller on the hub host; the Matter 1.6.1 pin (spec §3); a Matter server recent enough for the device classes used (HA's own caveat for cameras, §4). |
 | What it is for | Controlling EoS Matter devices from any Matter controller (Alexa included, as a fabric member — no skill, no cloud endpoint), and talking back through Matter cameras/doorbells. |
 
 ## 3. Surface B — Alexa Smart Home Skill endpoint (cloud)
@@ -2114,24 +2344,18 @@ What this reference is, and is not, for the eHub-Pro:
   requirements. The bundle may prototype against it; it may not
   promise it.
 
-## 5. Open dependency: eNet #22 (SH9 radio bring-up) is still open
+## 5. Radio dependency: eNet #22 (SH9 radio bring-up), merged 2026-11-24
 
-At writing time (2026-11-24) eNet #22 — the SH9 ESP32-C6 hub-radio
-bring-up contract, `docs/ehub-pro-c6-radio-bringup.md` — is **open, not
-merged** (head `loop/2026-11-23-sh9-c6-radio` @ `09e808b1`). The
-bring-up doc exists only on that PR branch, not on master. This scoping
-therefore:
+When this scoping was written, eNet #22 was still open, so nothing
+here relied on its contents. It merged later the same day. Surface
+A's bearer is the Thread mesh of the merged contract,
+[ehub-pro-c6-radio-bringup.md](ehub-pro-c6-radio-bringup.md): the
+ESP32-C6 as radio co-processor, the i.MX 8M Mini as host, and a
+Spinel link between them. This is the split that §2 assumes, so the
+row "What it requires" stands.
 
-- asserts **nothing** from #22's contents as merged fact;
-- scopes **around** it: Surface A's bearer is the Thread mesh the SH9
-  contract will define (RCP split: ESP32-C6 radio, i.MX 8M Mini host,
-  Spinel link — as proposed on the PR branch), and the spec §8 gap-map
-  radio row moves OPEN → PARTIAL only when #22 merges;
-- stays valid either way: if #22's radio split changes at review, only
-  §2's "what it requires" row changes, not the surface distinction.
-
-The bundle's pipeline position is unchanged by this scoping: on #22's
-merge, smart-home-iot moves gap-mapped → building.
+The contract builds no radio. Module, host daemon and hardware
+bring-up are still open (spec §8, hub radio row).
 
 ## 6. What eVera has today (dependency read, now verified)
 
@@ -2150,7 +2374,8 @@ not this scoping.
 ## 7. Seam + journey stage
 
 Seam 6 — voice that only works via one vendor's cloud is a shipping
-dependency. Stage 6 (integrating/shipping): a hub that ships with only
+dependency. Journey stage 6 (integrating/shipping; the growth-backlog
+model, not the EoS end-to-end flow): a hub that ships with only
 the Skill surface ships with a cloud dependency its buyers did not ask
 for; a hub that ships the Matter-local surface first keeps voice working
 when the internet does not. Scoping the split now is what lets the
@@ -2180,8 +2405,8 @@ later, explicitly-decided commitment.
 
 ## 9. Next slices (not commitments)
 
-1. On #22's merge: re-confirm §2's "what it requires" row against the
-   merged radio contract (one-line check, no new doc).
+1. Done: §2's "what it requires" row agrees with the merged radio
+   contract (§5).
 2. Matter-local talk-back prototype against the HA 2026.11 Labs
    preview shape (WebRTC audio to a Matter camera/doorbell) — only
    after the bundle has a hub and a camera to talk through.
@@ -2213,8 +2438,10 @@ and to the org's self-hosted direction.
   ([`mcp-bridge-evaluation.md`](mcp-bridge-evaluation.md),
   [`mcp-bridge-trial-plan.md`](mcp-bridge-trial-plan.md)) puts
   *protocols* behind MCP — mcp2mqtt first. This server is different:
-  it puts the *hub's own devices* behind MCP, through the vendor
-  cloud the hub already talks to. The two meet at the gateway.
+  it puts the *hub's own devices* behind MCP, through the hub's
+  cloud backend. That backend does not exist yet: the cloud chain
+  waits on MQTT in eos (spec §7) and on the hosting choice below.
+  The two meet at the gateway.
 - Seam: integrating/shipping + after shipping. No agent surface
   exists for the hub today; the bridge lane covers protocol bridges,
   not the hub's own devices.
@@ -2395,10 +2622,10 @@ Points that matter for the hub, all from the same Device Library read:
 
 - **No cast device is a closure.** The eHub-Pro datasheet product
   family, read live for this slice
-  (`eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
+  (`ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
   v1.0, 2026-06-03), is eThermostat, eDoorbell, eCamera-Home, and
   eSpeaker-AI — no garage door, gate, roof window, blind, or shutter
-  hardware. The backlog's Stage-1 note ("Closure implies gate/garage
+  hardware. The backlog's journey-stage-1 note ("Closure implies gate/garage
   actuation hardware") therefore applies only to a *future* cast
   device, not to this hub. No new hardware is implied by Closure
   itself, and none is proposed here.
@@ -2488,7 +2715,7 @@ Points that matter for the hub, all from the same Device Library read:
 | HA 2026.12.0 stable 2 Dec 2026; Matter closure devices as covers; cover dialog; camera night vision | Home Assistant release notes 2026.12, `home-assistant.io/blog/2026/12/02/release-202612` |
 | Matter cover device-class change (shutter → `shutter`; projector screen / unknown → none) | Same release notes, "Backward-incompatible changes" |
 | Closure 0x0230 / Panel 0x0231 / Controller 0x023E; mandatory clusters; Window Covering exclusion rev 1; two control levels; semantic-tag namespaces 0x44 / 0x45; optional Door Lock / On/Off Light composition | CSA Matter Device Library Specification v1.5.1, doc 23-27351, Board-accepted 2026-03-16, §8.5–§8.7 |
-| eHub-Pro cast has no closure hardware | eHub-Pro product datasheet, `eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05) |
+| eHub-Pro cast has no closure hardware | eHub-Pro product datasheet, `ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05) |
 | Matter 1.6.1 / Thread 1.4 target lock; spec §8 gap map; §8.1 cluster pins | eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §3, §8, §8.1) |
 | No CSA-ledger model lists the 1.5 closure type as of 3 Dec 2026 | **Third-party report, not first-party verified** (matterhome.io coverage of HA 2026.12) — used only to size the recommendation, not as a pin |
 | Tag values for "garage door" / "gate" in namespace 0x44 | **UNVERIFIED** — tag-value table lives in the Core Specification, not read in this slice |
@@ -2662,7 +2889,7 @@ Points that matter for the hub, all from the same Device Library read:
 
 - **No cast device is a multi-outlet plug.** The eHub-Pro datasheet
   product family, read live for SH11
-  (`eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
+  (`ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
   v1.0, 2026-06-03), is eThermostat, eDoorbell, eCamera-Home, and
   eSpeaker-AI — no smart plug, power strip, or multi-gang switch
   hardware. Child devices therefore imply no new cast hardware.
@@ -2783,7 +3010,7 @@ Points that matter for the hub, all from the same Device Library read:
 | HA 2026.12 child devices on HomeKit and Zigbee (context) | Same release notes ("Backward-incompatible changes", HomeKit / Zigbee bullets) |
 | On/Off Plug-in Unit 0x010A / Dimmable 0x010B / Mounted On/Off Control 0x010F; mandatory clusters; superset + revision heuristic | CSA Matter Device Library Specification v1.5.1, doc 23-27351, Board-accepted 2026-03-16, §5.1–§5.3 |
 | Camera 0x0142 / Video Doorbell 0x0143 / Audio Doorbell 0x0141 / Intercom 0x0140 / Floodlight Camera 0x0144; mandatory clusters; Video/Audio/Snapshot features M; camera endpoint composition incl. child endpoints | Same Device Library, §16.1–§16.6 |
-| eHub-Pro cast has no multi-outlet plug hardware; eCamera-Home is a Wi-Fi 6 indoor camera end device | eHub-Pro product datasheet, `eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05, SH11) |
+| eHub-Pro cast has no multi-outlet plug hardware; eCamera-Home is a Wi-Fi 6 indoor camera end device | eHub-Pro product datasheet, `ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05, SH11) |
 | Matter 1.6.1 / Thread 1.4 target lock; spec §8 gap map; §8.1 cluster pins + UNKNOWN | eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §3, §8, §8.1) |
 | G350 NightVision feature + NightVisionUsesInfrared attribute | **Third-party telemetry, not first-party verified** (matter-survey.org device page) — pointer only, not a pin |
 | Night-vision cluster attribute / command / enum mapping | **UNVERIFIED** — lives in the Application Cluster Specification (Camera AV Stream Management 0x0551), not read in this slice; the Device Library 1.5.1 contains no "NightVision" / "Night Vision" text |
@@ -2796,13 +3023,15 @@ Points that matter for the hub, all from the same Device Library read:
 
 Status: decision note, 2026-11-01 (Sunday consolidation, morning domain
 step: ev-charging). Home repo: eNet (protocol track). Companion docs:
-`docs/home-systems-plan.md` (Matter/Thread home-systems track),
-`docs/ehub-pro-spec.md` (eHub-Pro Specify-stage spec). Hardware source
+[`home-systems-plan.md`](home-systems-plan.md) (Matter/Thread home-systems track),
+[`ehub-pro-spec.md`](ehub-pro-spec.md) (eHub-Pro Specify-stage spec). Hardware source
 of truth for the BMS: the eBMS-100A datasheet + BOM in
-eCAD-Hardware-Products (`eEnergy_CAD_Design/battery_products/`).
+ePhysicalAI-PCB-Hardware-Designs (`eEnergy_CAD_Design/battery_products/`).
 
-Seam served: Stage 6 (integrating/shipping) primarily, Stage 3
-(building) via the EV2 contract. A charger built to the wrong OCPP
+Seam served: journey stage 6 (integrating/shipping) primarily, journey
+stage 3 (building) via the EV2 contract. (Journey stages are the
+growth-backlog model, not the twelve stages of the EoS end-to-end
+flow.) A charger built to the wrong OCPP
 major version is an integration product that cannot talk to its
 ecosystem; this decision exists before any charger code so inertia
 does not pick a version by accident.
@@ -2849,7 +3078,7 @@ datasheet ends up described as a charging stack. It is not one.
 
 ## 3. What exists today (honest inventory)
 
-- **eBMS-100A BMS package** (eCAD-Hardware-Products,
+- **eBMS-100A BMS package** (ePhysicalAI-PCB-Hardware-Designs,
   `eEnergy_CAD_Design/battery_products/`): product datasheet + BOM,
   STM32G474 + LTC6813 cell monitoring + active balancing, CAN FD
   (plus SMBus / RS-485 / BLE per the datasheet comms line). A
@@ -2881,7 +3110,7 @@ datasheet ends up described as a charging stack. It is not one.
 4. **Any charger code** — only after EV1–EV3. No OCPP code before
    EV1; no charger hardware before EV3.
 
-The CSMS transport story waits on eos tracker #199 Slice 3 (the MQTT
+The CSMS transport story waits on eos #268 (MQTT slice 3, the
 cloud leg): the depot chain is cells → BMS → CAN FD → charger
 controller → OCPP/CSMS → fleet visibility → charge-session
 analytics, and the cloud leg runs over the eos MQTT chain.
@@ -2935,15 +3164,16 @@ ships no charging capability.
 
 Status: decision + gap map, 2026-12-10 (cycle-4 roster step,
 ev-charging). Home repo: eNet (protocol surfaces). Companion:
-`docs/ocpp-target-decision.md` (EV1, merged as eNet #8) — this note
+[`ocpp-target-decision.md`](ocpp-target-decision.md) (EV1, merged as eNet #8) — this note
 consumes its §4 sequencing and §5 use case; it does not revise EV1's
 version decision (OCPP 2.0.1 floor, 2.1 forward target, 1.6 excluded).
 
-Seam served: Stage 1 (choosing hardware — the decision fixes the
-charger controller's scope before any silicon is picked) and Stage 3
-(building — no charger code before the three charger-side pieces are
-separately gated), with Stage 6 (integrating/shipping) as the risk
-the date gate creates. This note ships no charging capability.
+Seam served: journey stage 1 (choosing hardware — the decision fixes
+the charger controller's scope before any silicon is picked) and
+journey stage 3 (building — no charger code before the three charger-side pieces are
+separately gated), with journey stage 6 (integrating/shipping) as the
+risk the date gate creates. (Journey stages are the growth-backlog
+model, not the twelve stages of the EoS end-to-end flow.) This note ships no charging capability.
 
 ## 0. Live premises (re-verified 2026-12-10)
 
@@ -2951,7 +3181,7 @@ the date gate creates. This note ships no charging capability.
   only), 0 hits in eos. `15118` = 1 hit in eNet (same doc). There is
   still no OCPP code, no vehicle-link code, no EVSE controller, and
   no CSMS anywhere in the lane.
-- eBMS-100A datasheet (eCAD-Hardware-Products,
+- eBMS-100A datasheet (ePhysicalAI-PCB-Hardware-Designs,
   `eEnergy_CAD_Design/battery_products/product_datasheet.md`, blob
   `2b7b21ec`, 1,032 B, v1.0 2026-06-03, Design Phase) is unchanged:
   STM32G474 + LTC6813, 12–96 V, CAN FD / SMBus / RS-485 / BLE. It is

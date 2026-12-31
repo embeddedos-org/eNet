@@ -2,15 +2,16 @@
 
 Status: decision + gap map, 2026-12-10 (cycle-4 roster step,
 ev-charging). Home repo: eNet (protocol surfaces). Companion:
-`docs/ocpp-target-decision.md` (EV1, merged as eNet #8) — this note
+[`ocpp-target-decision.md`](ocpp-target-decision.md) (EV1, merged as eNet #8) — this note
 consumes its §4 sequencing and §5 use case; it does not revise EV1's
 version decision (OCPP 2.0.1 floor, 2.1 forward target, 1.6 excluded).
 
-Seam served: Stage 1 (choosing hardware — the decision fixes the
-charger controller's scope before any silicon is picked) and Stage 3
-(building — no charger code before the three charger-side pieces are
-separately gated), with Stage 6 (integrating/shipping) as the risk
-the date gate creates. This note ships no charging capability.
+Seam served: journey stage 1 (choosing hardware — the decision fixes
+the charger controller's scope before any silicon is picked) and
+journey stage 3 (building — no charger code before the three charger-side pieces are
+separately gated), with journey stage 6 (integrating/shipping) as the
+risk the date gate creates. (Journey stages are the growth-backlog
+model, not the twelve stages of the EoS end-to-end flow.) This note ships no charging capability.
 
 ## 0. Live premises (re-verified 2026-12-10)
 
@@ -18,7 +19,7 @@ the date gate creates. This note ships no charging capability.
   only), 0 hits in eos. `15118` = 1 hit in eNet (same doc). There is
   still no OCPP code, no vehicle-link code, no EVSE controller, and
   no CSMS anywhere in the lane.
-- eBMS-100A datasheet (eCAD-Hardware-Products,
+- eBMS-100A datasheet (ePhysicalAI-PCB-Hardware-Designs,
   `eEnergy_CAD_Design/battery_products/product_datasheet.md`, blob
   `2b7b21ec`, 1,032 B, v1.0 2026-06-03, Design Phase) is unchanged:
   STM32G474 + LTC6813, 12–96 V, CAN FD / SMBus / RS-485 / BLE. It is
