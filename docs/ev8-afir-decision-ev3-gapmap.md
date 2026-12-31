@@ -2,7 +2,7 @@
 
 Status: decision + gap map, 2026-12-10 (cycle-4 roster step,
 ev-charging). Home repo: eNet (protocol surfaces). Companion:
-`docs/ocpp-target-decision.md` (EV1, merged as eNet #8) — this note
+[`ocpp-target-decision.md`](ocpp-target-decision.md) (EV1, merged as eNet #8) — this note
 consumes its §4 sequencing and §5 use case; it does not revise EV1's
 version decision (OCPP 2.0.1 floor, 2.1 forward target, 1.6 excluded).
 

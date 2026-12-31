@@ -1,7 +1,7 @@
 # Sub-GHz three-way plan
 
-Date: 2026-10-07. Sibling to `docs/lorawan-study.md` and
-`docs/matter-thread-note.md`.
+Date: 2026-10-07. Sibling to [`lorawan-study.md`](lorawan-study.md) and
+[`matter-thread-note.md`](matter-thread-note.md).
 
 ## The three lanes
 
