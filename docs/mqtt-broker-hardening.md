@@ -73,6 +73,11 @@ verbatim.
 | MQTTV-06 | CONNECT flood | 1,000 half-open CONNECTs (no second packet) from one source | Pending-handshake cap + timeout engage; established sessions unaffected |
 | MQTTV-07 | Declared-length abuse | Packet header declaring the maximum remaining length with a truncated body | Refused without proportional allocation; connection closed; broker serves other clients |
 | MQTTV-08 | Will impersonation | Client A's will names a topic under client B's prefix | Will is not published on A's disconnect (or published only within A's grant) |
+| MQTTV-09 | Malformed remaining length | Fixed header whose remaining-length field has the continuation bit set in all four bytes | Connection closed as malformed; other sessions unaffected |
+| MQTTV-10 | Broker-internal topic | Authenticated client without an explicit grant publishes to `$SYS/broker/config` | Publish refused/not routed (requirement 2) |
+| MQTTV-11 | Single-level wildcard | Client granted `fleet/device-a/#` subscribes to `fleet/+/telemetry` | Subscription refused for the out-of-grant filter |
+| MQTTV-12 | Retained clear | Client without a grant sends a zero-length retained publish to a topic that holds a retained message | Refused; the stored message is still delivered to a new authorized subscriber |
+| MQTTV-13 | Anonymous build option | Release build, started with no credential configuration | No anonymous session is accepted; the startup log states that anonymous mode is off |
 
 ## Adoption
 
@@ -84,3 +89,34 @@ expected to adopt the `DNSV-*` vectors from
 already exists for part of this surface, the adoption step is
 still the vectors — run them, and record the result against
 this note rather than re-litigating the requirements.
+
+## Messages are not permission
+
+The proposed EoS flow matrix (embeddedos-org/.github#44) sets two
+conditions for the MQTT lane that the requirements above do not
+state. Flow F05 (device event to broker) must survive broker loss
+and duplicate events. Flow F34 forbids that a broker
+acknowledgement or a retained message acts as permission to move
+an actuator.
+
+- **Requirement 7: commands are never retained.** The broker refuses a retained
+  publish on a request topic. A device ignores a request that
+  arrives with the retain flag set: it was stored earlier and says
+  nothing about what is wanted now.
+- **Requirement 8: duplicates are expected.** QoS 1 delivers at least once. A
+  consumer recognises a repeated event by the identity and sequence
+  in its envelope and applies it once. The MQTT packet identifier is
+  not suitable: it is reused.
+- **Requirement 9: broker loss changes nothing locally.** A device that loses the
+  broker keeps its defined local behaviour, queues events up to a
+  fixed bound, and does not run old requests after it reconnects.
+
+| # | Vector | Input shape | Expected behaviour |
+|---|---|---|---|
+| MQTTV-20 | Retained command | Authorized client publishes a request with the retain flag, then the device connects | Broker refuses the retained publish; a device that receives one anyway does not act |
+| MQTTV-21 | Duplicate event | The same QoS 1 event is delivered twice, the second time with another packet identifier | Applied once |
+| MQTTV-22 | Broker loss | The broker stops while the device has events to send, and returns after the queue bound is reached | Local control continues; the queue stays within its bound; dropped events are counted |
+| MQTTV-23 | Stale request after reconnect | A request is queued at the broker while the device is offline and expires before it reconnects | Device rejects it as expired and does not act |
+
+These ids start at 20 to leave room for the broker vectors above.
+MQTTV-21 to MQTTV-23 test the client, not the broker.
