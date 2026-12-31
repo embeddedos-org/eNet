@@ -18,8 +18,7 @@ name: CI
 # master. The pull_request trigger no longer filters branches so that the
 # workflow guard runs on every pull request; the docs job checks the base
 # branch itself (github.event.pull_request.base.ref, because github.base_ref
-# is empty on pull_request_review). This file had no permissions block, so the
-# docs job still runs with the org default token.
+# is empty on pull_request_review).
 on:
   push:
     branches: [master]
@@ -29,6 +28,10 @@ on:
     types: [submitted, dismissed]
   # Lets a maintainer start CI/CD by hand (gh workflow run ci.yml --ref <branch>).
   workflow_dispatch:
+
+# Every job only reads. The approval job adds what it needs itself.
+permissions:
+  contents: read
 
 concurrency:
   # A review that is not an approval starts a run whose jobs all skip; give it
