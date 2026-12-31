@@ -2,8 +2,8 @@
 
 Status: decision note, 2026-11-01 (Sunday consolidation, morning domain
 step: ev-charging). Home repo: eNet (protocol track). Companion docs:
-`docs/home-systems-plan.md` (Matter/Thread home-systems track),
-`docs/ehub-pro-spec.md` (eHub-Pro Specify-stage spec). Hardware source
+[`home-systems-plan.md`](home-systems-plan.md) (Matter/Thread home-systems track),
+[`ehub-pro-spec.md`](ehub-pro-spec.md) (eHub-Pro Specify-stage spec). Hardware source
 of truth for the BMS: the eBMS-100A datasheet + BOM in
 ePhysicalAI-PCB-Hardware-Designs (`eEnergy_CAD_Design/battery_products/`).
 
@@ -89,7 +89,7 @@ datasheet ends up described as a charging stack. It is not one.
 4. **Any charger code** — only after EV1–EV3. No OCPP code before
    EV1; no charger hardware before EV3.
 
-The CSMS transport story waits on eos tracker #199 Slice 3 (the MQTT
+The CSMS transport story waits on eos #268 (MQTT slice 3, the
 cloud leg): the depot chain is cells → BMS → CAN FD → charger
 controller → OCPP/CSMS → fleet visibility → charge-session
 analytics, and the cloud leg runs over the eos MQTT chain.
