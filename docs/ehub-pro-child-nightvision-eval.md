@@ -163,7 +163,7 @@ Points that matter for the hub, all from the same Device Library read:
 
 - **No cast device is a multi-outlet plug.** The eHub-Pro datasheet
   product family, read live for SH11
-  (`eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
+  (`ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
   v1.0, 2026-06-03), is eThermostat, eDoorbell, eCamera-Home, and
   eSpeaker-AI — no smart plug, power strip, or multi-gang switch
   hardware. Child devices therefore imply no new cast hardware.
@@ -284,7 +284,7 @@ Points that matter for the hub, all from the same Device Library read:
 | HA 2026.12 child devices on HomeKit and Zigbee (context) | Same release notes ("Backward-incompatible changes", HomeKit / Zigbee bullets) |
 | On/Off Plug-in Unit 0x010A / Dimmable 0x010B / Mounted On/Off Control 0x010F; mandatory clusters; superset + revision heuristic | CSA Matter Device Library Specification v1.5.1, doc 23-27351, Board-accepted 2026-03-16, §5.1–§5.3 |
 | Camera 0x0142 / Video Doorbell 0x0143 / Audio Doorbell 0x0141 / Intercom 0x0140 / Floodlight Camera 0x0144; mandatory clusters; Video/Audio/Snapshot features M; camera endpoint composition incl. child endpoints | Same Device Library, §16.1–§16.6 |
-| eHub-Pro cast has no multi-outlet plug hardware; eCamera-Home is a Wi-Fi 6 indoor camera end device | eHub-Pro product datasheet, `eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05, SH11) |
+| eHub-Pro cast has no multi-outlet plug hardware; eCamera-Home is a Wi-Fi 6 indoor camera end device | eHub-Pro product datasheet, `ePhysicalAI-PCB-Hardware-Designs/eConsumer_CAD_Design/smart_home/product_datasheet.md` v1.0, 2026-06-03, Product Family table (read live 2026-12-05, SH11) |
 | Matter 1.6.1 / Thread 1.4 target lock; spec §8 gap map; §8.1 cluster pins + UNKNOWN | eHub-Pro spec ([ehub-pro-spec.md](ehub-pro-spec.md) §3, §8, §8.1) |
 | G350 NightVision feature + NightVisionUsesInfrared attribute | **Third-party telemetry, not first-party verified** (matter-survey.org device page) — pointer only, not a pin |
 | Night-vision cluster attribute / command / enum mapping | **UNVERIFIED** — lives in the Application Cluster Specification (Camera AV Stream Management 0x0551), not read in this slice; the Device Library 1.5.1 contains no "NightVision" / "Night Vision" text |
