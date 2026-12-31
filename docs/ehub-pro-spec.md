@@ -102,8 +102,8 @@ No row in this table is `shipped` or `supported`. Every
   v1 device set. Cluster IDs are pinned at gap-map stage in §8
   (§8.1): On/Off 0x0006 + Level Control 0x0008 and Thermostat
   0x0201 are first-party-verified; the doorbell/camera device
-  types are UNKNOWN (no Camera/Doorbell device type in the CSA
-  Device Library read) and stay unpinned.
+  types have candidates from Device Library 1.5.1 (§8.1) and stay
+  unpinned until the 1.6.1 Device Library is read.
 - Hub-local visibility: an eApps hub-app queue item (not
   built by this spec; queued for the bundle's app step).
 - Hub-local analytics (v1; see §7).
@@ -183,7 +183,7 @@ hardware/real piece does not.
 |---|---|---|---|---|
 | Matter stack | Nothing shipped (home-systems plan §1; [matter-thread-note.md](matter-thread-note.md): "no stack, no port") | Full stack — Matter SDK or a subset; PASE/CASE via eSec; On/Off + LevelControl first (plan §2 step 5) | eos / eNet | OPEN — blocked on BLE prerequisite 1 + OpenThread port (see rows below) |
 | Thread stack | Nothing shipped (same sources) | OpenThread port; ESP32-H2 is the natural first target (802.15.4 + BLE 5, no Wi-Fi); BR-certification-only rule in force since Jan 1, 2026, so any border-router claim is a Thread 1.4 claim | eos / eNet | OPEN |
-| Matter application clusters (v1) | Pinned — see §8.1 | Doorbell/camera device types (UNKNOWN, see §8.1) | eNet | PARTIAL |
+| Matter application clusters (v1) | Pinned — see §8.1 | Doorbell/camera pins against the 1.6.1 Device Library (candidates known, see §8.1) | eNet | PARTIAL |
 | MQTT client | Codec core, slice 1 (`eos/net/src/mqtt_codec.c`, 14,106 B) + slice 2 connect/disconnect state machine (eos #212; handle table, DISCONNECTED → CONNECTING → CONNECTED → DISCONNECTING, fake-broker tests in `eos/tests/test_net.c`) | Slice 3 — publish / subscribe / loop + keep-alive (`eos/net/src/net.c`: `TODO(#199 slice 3)`; publish, subscribe, unsubscribe, loop still return -1). No open tracker: eos #199 closed 2026-10-30 after slice 2, although its design doc (`eos/docs/eos-mqtt-client-design.md` §7) says it closes when slice 3 lands. Until slice 3 lands nothing sends PINGREQ, so a broker drops an idle connection after 1.5 × keepalive_sec (MQTT-3.1.2-24). | eos | OPEN — slice 3 needs a tracker |
 | DAC / attestation | Requirements only (§5). eSec owns attestation, key management, device identity and secure storage as scope (eSec README); eos `services/crypto/` has AES + SHA-256/512 passing NIST vectors, RSA/ECC verification still stubs | Provisioning + certificate storage design — the eSec CY1 co-design, still pending (EoSim `docs/thread-border-router.md`: "Device identity provisioning is the eSec CY1 co-design, still pending") | eSec + eNet | BLOCKED on CY1 co-design |
 | Radio simulation | H4 LANDED 2026-11-10 (EoSim `docs/thread-border-router.md`; `ThreadBorderRouter` + `MatterCommissioning` in `eosim/engine/native/peripherals/thread.py`; product simulator `thread_border_router` with scenarios `commission_device`, `mesh_map`, `commission_timeout`; `tests/unit/test_thread_border_router.py`) | Real 802.15.4 radio (explicitly not simulated); PASE cryptography (the passcode comparison is a sim placeholder); DAC behavior; NFC as a second commissioning bearer (documented, not implemented) | EoSim | PARTIAL — sim exists, hardware path still open |
@@ -210,10 +210,13 @@ doorbell/camera question below.
 | eThermostat | Thermostat 0x0301 | Thermostat 0x0201 (M) — §9.2.4 |
 | eSpeaker-AI (volume only) | Speaker 0x0022 | Volume control via the Speaker endpoint — §10.4 |
 
-UNKNOWN — eDoorbell / eCamera-Home: no Camera or Doorbell
-device type exists in the CSA Device Library R1.1 read for this
-slice (text search of the document returns no match for either).
-Their Matter device types and clusters stay UNPINNED. Blocker:
+CANDIDATE, not pinned — eDoorbell / eCamera-Home: Device Library
+R1.1 has no Camera or Doorbell device type, but Device Library
+1.5.1 (CSA 23-27351) does. The SH13 evaluation
+([ehub-pro-child-nightvision-eval.md](ehub-pro-child-nightvision-eval.md)
+§2.2) names Camera 0x0142 as the candidate for eCamera-Home and
+Video Doorbell 0x0143 for eDoorbell. Device types and clusters
+stay UNPINNED. Blocker:
 read the Matter 1.6.1 Device Library for camera/doorbell device
 types before pinning anything for the doorbell or the camera. Do
 not map them to Door Lock or any other device type by analogy.
