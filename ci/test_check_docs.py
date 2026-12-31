@@ -57,5 +57,31 @@ class RootRelativeLinkTest(unittest.TestCase):
         self.assertEqual(len(self._links("# Page\n\n[guide](guide.md)\n")), 1)
 
 
+class TestOutsideFences(unittest.TestCase):
+    """Regression tests for _outside_fences."""
+
+    @staticmethod
+    def _outside(text):
+        lines = text.splitlines()
+        return list(check_docs._outside_fences(lines))
+
+    def test_triple_backtick_fence_hides_content(self):
+        text = "before\n```\nhidden\n```\nafter"
+        result = self._outside(text)
+        texts = [line for _, line in result]
+        self.assertIn("before", texts)
+        self.assertIn("after", texts)
+        self.assertNotIn("hidden", texts)
+
+    def test_four_backtick_fence_not_closed_by_three(self):
+        text = "before\n````\n```\n# Not a heading\n````\nafter"
+        result = self._outside(text)
+        texts = [line for _, line in result]
+        self.assertIn("before", texts)
+        self.assertIn("after", texts)
+        self.assertNotIn("```", texts)
+        self.assertNotIn("# Not a heading", texts)
+
+
 if __name__ == "__main__":
     unittest.main()
