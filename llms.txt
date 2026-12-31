@@ -16,6 +16,7 @@ evaluations and trial plans, and radio/fieldbus studies.
 
 - [DNS resolver hardening — malformed-query requirements and test vectors](docs/dns-hardening.md)
 - [MQTT broker hardening — spec and test vectors](docs/mqtt-broker-hardening.md)
+- [MQTT 5 broker-negotiation gate — capability declaration and CONN5 vectors](docs/mqtt5-broker-negotiation-gate.md)
 - [Device bridges: the agent-fabric hardware lane for eNet](docs/device-bridges.md)
 - [MCP bridge evaluation — mcp2mqtt, mcp2tcp, modbus-mcp](docs/mcp-bridge-evaluation.md)
 - [MCP bridge trial plan — mcp2mqtt first, mcp2tcp bench-only](docs/mcp-bridge-trial-plan.md)
