@@ -14,7 +14,7 @@ This wiki is a maintained navigation layer for [embeddedos-org/eNet](https://git
 ## Source snapshot
 
 - Default branch: `master`
-- Inspected source commit: [`67c544ccdf5e`](https://github.com/embeddedos-org/eNet/commit/67c544ccdf5e67db93c4c5a1a29e0b034ac3945a)
+- Inspected source commit: [`c005e99209a3`](https://github.com/embeddedos-org/eNet/commit/c005e99209a39eb6ab7eede30e57933d208d4984)
 - Root project overview: [README](https://github.com/embeddedos-org/eNet/blob/master/README.md)
 - Contribution guidance: No root `CONTRIBUTING` file was found on `master` during this publication.
 - Security policy: No root `SECURITY` file was found on `master` during this publication.
