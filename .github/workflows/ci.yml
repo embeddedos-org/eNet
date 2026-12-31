@@ -18,8 +18,7 @@ name: CI
 # master. The pull_request trigger no longer filters branches so that the
 # workflow guard runs on every pull request; the docs job checks the base
 # branch itself (github.event.pull_request.base.ref, because github.base_ref
-# is empty on pull_request_review). This file had no permissions block, so the
-# docs job still runs with the org default token.
+# is empty on pull_request_review).
 on:
   push:
     branches: [master]
@@ -29,6 +28,10 @@ on:
     types: [submitted, dismissed]
   # Lets a maintainer start CI/CD by hand (gh workflow run ci.yml --ref <branch>).
   workflow_dispatch:
+
+# Every job only reads. The approval job adds what it needs itself.
+permissions:
+  contents: read
 
 concurrency:
   # A review that is not an approval starts a run whose jobs all skip; give it
@@ -50,7 +53,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@master
+    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@e192ef1d023efbf0278f3635b0d13b9d241eb02d
 
   # Runs on every pull request, approved or not, and every push; not again
   # for a review. Fails when .github/workflows/ holds a file that
@@ -58,7 +61,7 @@ jobs:
   workflow-guard:
     permissions:
       contents: read
-    uses: embeddedos-org/.github/.github/workflows/reusable-workflow-guard.yml@master
+    uses: embeddedos-org/.github/.github/workflows/reusable-workflow-guard.yml@e192ef1d023efbf0278f3635b0d13b9d241eb02d
 
   docs:
     name: Docs check
@@ -77,3 +80,5 @@ jobs:
           python-version: "3.13"
       - name: Check docs (one H1 per doc, relative links resolve)
         run: python3 ci/check_docs.py
+      - name: Unit tests for the docs check
+        run: python3 -m unittest discover -s ci -p 'test_*.py'

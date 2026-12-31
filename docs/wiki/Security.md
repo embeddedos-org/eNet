@@ -10,4 +10,4 @@ The absence recorded here is a source-tree observation, not a promise about supp
 
 - Repository: [embeddedos-org/eNet](https://github.com/embeddedos-org/eNet)
 - Inspected branch: `master`
-- Inspected commit: [`67c544ccdf5e`](https://github.com/embeddedos-org/eNet/commit/67c544ccdf5e67db93c4c5a1a29e0b034ac3945a)
+- Inspected commit: [`c005e99209a3`](https://github.com/embeddedos-org/eNet/commit/c005e99209a39eb6ab7eede30e57933d208d4984)
