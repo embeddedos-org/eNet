@@ -100,7 +100,7 @@ Points that matter for the hub, all from the same Device Library read:
   (`eCAD-Hardware-Products/eConsumer_CAD_Design/smart_home/product_datasheet.md`,
   v1.0, 2026-06-03), is eThermostat, eDoorbell, eCamera-Home, and
   eSpeaker-AI — no garage door, gate, roof window, blind, or shutter
-  hardware. The backlog's Stage-1 note ("Closure implies gate/garage
+  hardware. The backlog's journey-stage-1 note ("Closure implies gate/garage
   actuation hardware") therefore applies only to a *future* cast
   device, not to this hub. No new hardware is implied by Closure
   itself, and none is proposed here.

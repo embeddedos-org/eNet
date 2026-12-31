@@ -119,7 +119,8 @@ not this scoping.
 ## 7. Seam + journey stage
 
 Seam 6 — voice that only works via one vendor's cloud is a shipping
-dependency. Stage 6 (integrating/shipping): a hub that ships with only
+dependency. Journey stage 6 (integrating/shipping; the growth-backlog
+model, not the EoS end-to-end flow): a hub that ships with only
 the Skill surface ships with a cloud dependency its buyers did not ask
 for; a hub that ships the Matter-local surface first keeps voice working
 when the internet does not. Scoping the split now is what lets the
