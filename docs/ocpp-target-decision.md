@@ -5,10 +5,12 @@ step: ev-charging). Home repo: eNet (protocol track). Companion docs:
 [`home-systems-plan.md`](home-systems-plan.md) (Matter/Thread home-systems track),
 [`ehub-pro-spec.md`](ehub-pro-spec.md) (eHub-Pro Specify-stage spec). Hardware source
 of truth for the BMS: the eBMS-100A datasheet + BOM in
-eCAD-Hardware-Products (`eEnergy_CAD_Design/battery_products/`).
+ePhysicalAI-PCB-Hardware-Designs (`eEnergy_CAD_Design/battery_products/`).
 
-Seam served: Stage 6 (integrating/shipping) primarily, Stage 3
-(building) via the EV2 contract. A charger built to the wrong OCPP
+Seam served: journey stage 6 (integrating/shipping) primarily, journey
+stage 3 (building) via the EV2 contract. (Journey stages are the
+growth-backlog model, not the twelve stages of the EoS end-to-end
+flow.) A charger built to the wrong OCPP
 major version is an integration product that cannot talk to its
 ecosystem; this decision exists before any charger code so inertia
 does not pick a version by accident.
@@ -55,7 +57,7 @@ datasheet ends up described as a charging stack. It is not one.
 
 ## 3. What exists today (honest inventory)
 
-- **eBMS-100A BMS package** (eCAD-Hardware-Products,
+- **eBMS-100A BMS package** (ePhysicalAI-PCB-Hardware-Designs,
   `eEnergy_CAD_Design/battery_products/`): product datasheet + BOM,
   STM32G474 + LTC6813 cell monitoring + active balancing, CAN FD
   (plus SMBus / RS-485 / BLE per the datasheet comms line). A
@@ -87,7 +89,7 @@ datasheet ends up described as a charging stack. It is not one.
 4. **Any charger code** — only after EV1–EV3. No OCPP code before
    EV1; no charger hardware before EV3.
 
-The CSMS transport story waits on eos tracker #199 Slice 3 (the MQTT
+The CSMS transport story waits on eos #268 (MQTT slice 3, the
 cloud leg): the depot chain is cells → BMS → CAN FD → charger
 controller → OCPP/CSMS → fleet visibility → charge-session
 analytics, and the cloud leg runs over the eos MQTT chain.

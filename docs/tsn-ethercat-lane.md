@@ -15,7 +15,8 @@ Two October 2026 boards make this lane concrete instead of aspirational:
   board carries both the TSN endpoint and the EtherCAT master story,
   plus the motor it would drive.
 - **Upbeat Bluemag Pi** -- SiFive E3 (flight-critical) + E2 (AI/system)
-  RISC-V flight controller with onboard AI, demoing at CEATEC Oct 13-16.
+  RISC-V flight controller with onboard AI, announced for CEATEC,
+  October 2026.
   Onboard-AI flight control needs deterministic comms between the
   real-time core and the AI core -- exactly the TSN use case.
 
@@ -37,11 +38,12 @@ until an endpoint ships.
 
 ## Watch items
 
-- **CEATEC Oct 13-16**: Bluemag Pi demo -- watch for published
-  latency/jitter numbers on the E3/E2 split; they become eNet's
-  reference budgets.
-- **Apple Oct-13 hub event**: Thread/Matter watch (separate lane, but
-  the hub is a TSN-adjacent time-sync story for the home).
+- **Bluemag Pi latency numbers**: CEATEC (2026-10-13 to 16) has passed.
+  A web search on 2026-12-23 found launch coverage but no published
+  latency or jitter numbers for the E3/E2 split, so eNet has no
+  reference budget from it yet.
+- **Apple's October 13 event**: tracked in
+  [subghz-three-way-plan.md](subghz-three-way-plan.md).
 
 ## Cross-references
 

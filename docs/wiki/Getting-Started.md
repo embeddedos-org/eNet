@@ -23,4 +23,4 @@ cd eNet
 
 ## Scope note
 
-The default branch inspected for this page was `master` at [`67c544ccdf5e`](https://github.com/embeddedos-org/eNet/commit/67c544ccdf5e67db93c4c5a1a29e0b034ac3945a). This page intentionally does not invent a universal build command when the repository's own documentation does not provide one.
+The default branch inspected for this page was `master` at [`c005e99209a3`](https://github.com/embeddedos-org/eNet/commit/c005e99209a39eb6ab7eede30e57933d208d4984). This page intentionally does not invent a universal build command when the repository's own documentation does not provide one.

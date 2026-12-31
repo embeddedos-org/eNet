@@ -42,7 +42,7 @@ third-party ecosystem calls, per the org's MCP/API rule.
 | Alexa | Two distinct surfaces — §3.1 | Matter lane, or a cloud endpoint decision |
 | Google Home | Matter (local) / Google Home APIs | Matter lane |
 | Apple HomeKit | Matter (local) / HomeKit accessory protocol | Matter lane |
-| Home Assistant | Matter (local) / MQTT + API integrations | Matter lane; eos MQTT client (eos#199) for the MQTT surface |
+| Home Assistant | Matter (local) / MQTT + API integrations | Matter lane; eos MQTT client (eos#268) for the MQTT surface |
 | SmartThings | Matter (local) / SmartThings APIs | Matter lane |
 
 The pattern in the table is the plan's core claim: **four of
@@ -59,8 +59,11 @@ once.** Each step is independently shippable and testable:
 
 1. **BLE commissioning bearer** — Matter commissioning happens
    over BLE (GATT): advertising the discriminator, the GATT
-   service for PASE. eNet's BLE story must support the
-   commissioning window before anything above it can exist.
+   service for PASE. Audited 2026-11-08
+   ([ble-commissioning-audit.md](ble-commissioning-audit.md)): eos
+   has BLE declarations and failing stubs only, so this step is
+   not met on hardware. The simulation in step 3 does not wait
+   for it.
 2. **OpenThread port** — for at least one 802.15.4-capable
    target; the note names ESP32-H2 as the natural first target
    (802.15.4 + BLE 5, no Wi-Fi — a pure 15.4 end device).
@@ -69,7 +72,8 @@ once.** Each step is independently shippable and testable:
 3. **Simulated border router in EoSim** — Thread meshes need a
    border router to reach IP networks; EoSim simulates one
    before hardware exists, so steps 4–5 can be developed
-   against it. The simulated border router targets Thread 1.4. Thread 1.4 is the target version; any certification-cutoff claim is out of scope for this lock until verified against a Thread Group certification notice.
+   against it. Landed 2026-11-10 (EoSim
+   `docs/thread-border-router.md`). The simulated border router targets Thread 1.4. Thread 1.4 is the target version; any certification-cutoff claim is out of scope for this lock until verified against a Thread Group certification notice.
 4. **PASE/CASE via eSec** — session establishment, plus the
    Device Attestation Certificate (DAC) chain commissioning
    requires. This is eSec's domain (key provisioning,
@@ -173,7 +177,7 @@ Could a third party lift only the home-systems piece? The
 piece is a set of API-layer contracts (§1's platform surfaces)
 over the Matter lane — a lifter would need: the `eos` net API
 (the contract in `net.h`, including the MQTT client tracked
-as eos#199 for the Home Assistant MQTT surface), an OpenThread
+as eos#268 for the Home Assistant MQTT surface), an OpenThread
 port for their silicon, and eSec's attestation surface for
 DAC/PASE/CASE. The coupling that honesty requires naming: the
 attestation dependency is real design coupling, not an
@@ -183,9 +187,11 @@ specifically if the contract is honoured. No other hidden
 coupling was found in the notes; if a slice discovers one, it
 is recorded here, not papered over.
 
-## 7. First implementable slice (named, not landed here)
+## 7. First implementable slices (both landed)
 
-**Slice 1: BLE commissioning-bearer audit.** A read-only audit
+**Slice 1: BLE commissioning-bearer audit.** Landed 2026-11-09
+(eNet #9): [ble-commissioning-audit.md](ble-commissioning-audit.md).
+Scope as planned: a read-only audit
 of what BLE support actually exists today in `eos` (advertising,
 GATT services, the `net.h` transport claims) against §2 step
 1's requirements, written up as a gap note in this repo.
@@ -195,7 +201,12 @@ gap list, which is what step 2's port then works against.
 
 **Slice 2 (after slice 1): EoSim border-router simulation
 spec** — the §2 step 3 design, in EoSim's repo, against the
-audit's findings.
+audit's findings. Landed 2026-11-10 as a working simulation, with
+the bearer modelled apart from eos BLE.
+
+The steps of §2 that are still open are the real BLE backend with a
+GATT API in eos, the OpenThread port, PASE/CASE with eSec, and the
+minimal application.
 
 No protocol-stack or endpoint code is part of this scoping
 slice, and none of §3's inputs is presented as decided.

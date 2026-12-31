@@ -29,9 +29,10 @@ commits to a dual-stack story:
 - **Interference testing in EoSim** — simulate the mixed-band environment
   before it is built (pairs with the M5Stack SX1262 radio platform def).
 
-## Watch: Apple Oct 13
+## Open follow-up: Apple's October 13 event
 
-Apple's Oct-13 home-hub event is expected to cover smart-home hardware and
-LG-built Thread/Matter accessories. If Apple ships Thread as the default
-home radio, the **Thread Border Router story becomes table stakes** for any
-eNet smart-home positioning. Revisit this doc after the event.
+This plan was to be revisited after Apple's home event of 2026-10-13. The
+event has passed, and its outcome has not been checked against Apple's own
+pages or recorded here. The question to answer: do the products announced
+there act as Thread border routers? If they do, the **Thread Border Router
+story becomes table stakes** for any eNet smart-home positioning.
