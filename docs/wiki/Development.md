@@ -12,12 +12,17 @@ None found in the inspected default-branch tree.
 
 ## Tests found in the default-branch tree
 
-None found in the inspected default-branch tree.
+- `ci/test_check_docs.py`: unit tests for the docs check, `ci/check_docs.py`
 
 ## Documented test commands
 
-No test command was quoted here because no supported test command was found in a shell code block in the root README or contributing guide. Consult those files and the test paths below before running project-specific tooling.
+From the root README. Both commands need only the Python standard library:
+
+```sh
+python3 ci/check_docs.py
+python3 -m unittest discover -s ci -p 'test_*.py'
+```
 
 ## Verification baseline
 
-This inventory comes from `master` at [`67c544ccdf5e`](https://github.com/embeddedos-org/eNet/commit/67c544ccdf5e67db93c4c5a1a29e0b034ac3945a) and found 0 test-related paths among 3 files. Re-check the source tree when that commit is no longer current.
+This inventory comes from `master` at [`c005e99209a3`](https://github.com/embeddedos-org/eNet/commit/c005e99209a39eb6ab7eede30e57933d208d4984). Re-check the source tree when that commit is no longer current.

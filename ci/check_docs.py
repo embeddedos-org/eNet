@@ -9,6 +9,7 @@ Checks (stdlib only):
      resolve to `<page>.md` next to the linking file. Links that start
      with "/" resolve from the repository root, as on GitHub. Absolute URLs
      (http/https/mailto/...) and pure #anchors are skipped.
+  3. The README lists every design note directly under docs/.
 
 Exits non-zero with clear messages when anything fails.
 """
@@ -16,6 +17,7 @@ Exits non-zero with clear messages when anything fails.
 import os
 import re
 import sys
+from urllib.parse import unquote
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS_DIR = os.path.join(REPO_ROOT, "docs")
@@ -27,8 +29,12 @@ H1_EXEMPT = {os.path.join("docs", "wiki", "_Sidebar.md")}
 LINK_RE = re.compile(
     r"""\]\(\s*(<[^<>]*>|[^)\s<>]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"""
 )
+HTML_LINK_RE = re.compile(
+    r"""<(?:a|img)\b[^>]*?\s(?:href|src)=["']([^"'\s]+)["']""", re.IGNORECASE
+)
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")  # indented: fences in lists
+CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
 
 def doc_files():
@@ -47,25 +53,65 @@ def doc_files():
 
 def _outside_fences(lines):
     """Yield (line_number_1based, line) for lines not inside fenced code blocks."""
-    fence = None  # the fence marker (``` or ~~~) when inside a block
+    fence = None  # the full opening fence marker when inside a block
     for n, line in enumerate(lines, 1):
         m = FENCE_RE.match(line)
         if m:
             if fence is None:
-                fence = m.group(1)[0]  # remember whether ` or ~
+                fence = m.group(1)  # remember full marker, e.g. "````"
                 continue
-            elif line.rstrip().startswith(fence):
-                fence = None
-                continue
+            else:
+                stripped = line.strip()
+                # Closing fence: same character, at least as long, nothing else
+                if (stripped[0] == fence[0]
+                        and len(stripped) >= len(fence)
+                        and stripped == stripped[0] * len(stripped)):
+                    fence = None
+                    continue
         if fence is None:
             yield n, line
+
+
+def _visible_lines(lines):
+    """_outside_fences() without HTML comments, which GitHub does not render."""
+    in_comment = False
+    for n, line in _outside_fences(lines):
+        shown = ""
+        while line:
+            if in_comment:
+                _, end, line = line.partition("-->")
+                in_comment = not end
+                continue
+            before, start, rest = line.partition("<!--")
+            if start and before.count("`") % 2:
+                # "<!--" quoted in inline code does not open a comment
+                shown, line = shown + before + start, rest
+                continue
+            shown, line, in_comment = shown + before, rest, bool(start)
+        yield n, shown
+
+
+def _without_code_spans(line):
+    """Blank out inline code: a link written inside it is sample text."""
+    return CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), line)
+
+
+def _exact_case(path):
+    """True if every part of an existing path is spelled as it is on disk."""
+    parts = os.path.relpath(path, REPO_ROOT).split(os.sep)
+    folder = REPO_ROOT
+    for part in parts:
+        if part not in (os.curdir, os.pardir) and part not in os.listdir(folder):
+            return False
+        folder = os.path.join(folder, part)
+    return True
 
 
 def check_h1(path, rel):
     errors = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    h1s = [n for n, line in _outside_fences(lines) if line.startswith("# ")]
+    h1s = [n for n, line in _visible_lines(lines) if line.startswith("# ")]
     if rel in H1_EXEMPT:
         return errors
     if len(h1s) != 1:
@@ -81,12 +127,14 @@ def check_links(path, rel):
     base = os.path.dirname(path)
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    for n, line in _outside_fences(lines):
-        for match in LINK_RE.finditer(line):
+    for n, line in _visible_lines(lines):
+        line = _without_code_spans(line)
+        for match in (*LINK_RE.finditer(line), *HTML_LINK_RE.finditer(line)):
             target = match.group(1).strip("<>").strip()
             if not target or ABS_URL_RE.match(target) or target.startswith("#"):
                 continue
-            target = target.split("#", 1)[0]  # strip anchor fragment
+            # A link is a URL: drop the fragment and query, decode %20 and the like
+            target = unquote(re.split(r"[#?]", target, maxsplit=1)[0])
             if not target:
                 continue
             if target.startswith("/"):
@@ -96,18 +144,41 @@ def check_links(path, rel):
                 )
             else:
                 candidate = os.path.normpath(os.path.join(base, target))
+            if os.path.relpath(candidate, REPO_ROOT).split(os.sep)[0] == os.pardir:
+                errors.append(
+                    "%s:%d: link '%s' points outside the repository"
+                    % (rel, n, match.group(1))
+                )
+                continue
             resolved = candidate if os.path.isfile(candidate) else None
             if resolved is None and not os.path.splitext(candidate)[1]:
                 # GitHub-wiki convention: extensionless page links mean <page>.md
                 with_md = candidate + ".md"
                 if os.path.isfile(with_md):
                     resolved = with_md
+            if resolved is not None and not _exact_case(resolved):
+                errors.append(
+                    "%s:%d: link '%s' differs from the file name in upper/lower case"
+                    % (rel, n, match.group(1))
+                )
+                continue
             if resolved is None:
                 errors.append(
                     "%s:%d: dangling relative link '%s' (no such file)"
                     % (rel, n, match.group(1))
                 )
     return errors
+
+
+def check_readme_index():
+    """Every design note directly under docs/ is linked from the README."""
+    with open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8") as fh:
+        linked = {m.group(1).strip("<>").split("#")[0] for m in LINK_RE.finditer(fh.read())}
+    return [
+        "README.md: docs/%s is not listed" % name
+        for name in sorted(os.listdir(os.path.join(REPO_ROOT, "docs")))
+        if name.endswith(".md") and "docs/" + name not in linked
+    ]
 
 
 def main():
@@ -120,6 +191,7 @@ def main():
         rel = os.path.relpath(path, REPO_ROOT)
         errors.extend(check_h1(path, rel))
         errors.extend(check_links(path, rel))
+    errors.extend(check_readme_index())
     if errors:
         print("FAIL: docs check found %d problem(s):" % len(errors))
         for err in errors:
