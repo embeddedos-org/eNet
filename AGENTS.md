@@ -9,7 +9,7 @@ Networking subsystem placeholder for the EmbeddedOS platform (link technologies,
 - `llms.txt` (docs index for LLM tools) and `llms-full.txt` (hand-maintained concatenation of the source docs it lists; update it in the same commit as a source doc).
 - `ci/check_docs.py` — the docs check that CI runs (see below).
 - `ci/test_check_docs.py` — standard-library unit tests for the docs check (see below).
-- `.github/workflows/ci.yml` (docs check on pushes to `master` and on pull requests to `master` once they have an approving review, plus the workflow guard on every push and pull request), `.github/workflows/pr-policy.yml` (org linked-issue policy on pull requests), `.github/CODEOWNERS` and `.github/PULL_REQUEST_TEMPLATE.md`.
+- `.github/workflows/ci.yml` (docs check on pushes to `master` and on pull requests to `master` once they have an approving review, plus the workflow guard on every push and pull request), `.github/workflows/pr-policy.yml` (org linked-issue policy on pull requests), and `.github/CODEOWNERS`. The pull request template is inherited from `embeddedos-org/.github`.
 - `LICENSE` — MIT.
 - `.gitignore` — build/dist/object/lib/Python/venv/OS ignores.
 - No root `CONTRIBUTING.md`, no `SECURITY.md`, no build/dependency manifest (`package.json`, `pyproject.toml`, `CMakeLists.txt`, `Makefile`, `pom.xml`, `Cargo.toml`, `go.mod`), no source code, no tests directory (the only tests are the docs check's unit tests in `ci/`). Re-check with `git ls-files` before relying on this list.
