@@ -53,6 +53,17 @@ class AnchorTest(unittest.TestCase):
         self.assertEqual(len(self.anchors("# Page\n\n```\n# no\n```\n\n[a](#no)\n")), 1)
 
 
+    def test_underlined_headings_count(self):
+        self.write("docs/old.md", "Old style\n=========\n\nSecond part\n---\n")
+        path = self.write("docs/page.md", "[a](old.md#old-style) [b](old.md#second-part) [c](old.md#third)\n")
+        errors = check_docs.check_anchors(path, "docs/page.md")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("#third", errors[0])
+
+    def test_only_links_that_github_shows_count(self):
+        path = self.write("docs/page.md", "`[a](#gone)` <!-- [b](#gone) --> [c](<guide.md#set%2Dup> \"Title\")\n")
+        self.assertEqual(check_docs.check_anchors(path, "docs/page.md"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
