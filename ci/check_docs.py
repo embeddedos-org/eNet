@@ -28,7 +28,7 @@ HTML_LINK_RE = re.compile(
     r"""<(?:a|img)\b[^>]*?\s(?:href|src)=["']([^"'\s]+)["']""", re.IGNORECASE
 )
 ABS_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")  # indented: fences in lists
 
 
 def doc_files():
@@ -55,7 +55,7 @@ def _outside_fences(lines):
                 fence = m.group(1)  # remember full marker, e.g. "````"
                 continue
             else:
-                stripped = line.rstrip()
+                stripped = line.strip()
                 # Closing fence: same character, at least as long, nothing else
                 if (stripped[0] == fence[0]
                         and len(stripped) >= len(fence)
