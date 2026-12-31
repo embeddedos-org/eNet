@@ -58,14 +58,21 @@ hang the resolver — malformed queries are dropped, never fatal.**
 
 | # | Input | Expected behaviour |
 |---|---|---|
-| 1 | Well-formed A query for a known name | Normal resolution (control) |
-| 2 | Query with QTYPE = 249 (TKEY), otherwise well-formed | Rcode NotImp/FormErr or policy drop; resolver alive, next query (vector 1) still resolves |
-| 3 | Query with QTYPE = 0 and QTYPE = 65535 | Same as vector 2 — no type is special-cased into a crash |
-| 4 | Header claims QDCOUNT = 1, packet ends inside the question | Dropped whole; no state change; resolver alive |
-| 5 | Question name is a compression pointer to itself | Rejected; expansion terminates; resolver alive |
-| 6 | Compression pointer beyond the packet end | Rejected; resolver alive |
-| 7 | Label chain expanding past 255 octets | Rejected as malformed; no oversized allocation |
-| 8 | Response with ANCOUNT larger than the packet carries | Dropped; cache unchanged (no partial poisoning) |
+| DNSV-01 | Well-formed A query for a known name | Normal resolution (control) |
+| DNSV-02 | Query with QTYPE = 249 (TKEY), otherwise well-formed | Rcode NotImp/FormErr or policy drop; resolver alive, next query (DNSV-01) still resolves |
+| DNSV-03 | Query with QTYPE = 0 and QTYPE = 65535 | Same as DNSV-02 — no type is special-cased into a crash |
+| DNSV-04 | Header claims QDCOUNT = 1, packet ends inside the question | Dropped whole; no state change; resolver alive |
+| DNSV-05 | Question name is a compression pointer to itself | Rejected; expansion terminates; resolver alive |
+| DNSV-06 | Compression pointer beyond the packet end | Rejected; resolver alive |
+| DNSV-07 | Label chain expanding past 255 octets | Rejected as malformed; no oversized allocation |
+| DNSV-08 | Response with ANCOUNT larger than the packet carries | Dropped; cache unchanged (no partial poisoning) |
+| DNSV-09 | Packet shorter than the 12-octet header, including an empty one | Dropped; resolver alive |
+| DNSV-10 | Two compression pointers that point to each other | Rejected; expansion terminates; resolver alive |
+| DNSV-11 | Label length octet with the reserved top bits `01` or `10` (for example 0x40, 0x80) | Rejected as malformed; not read as a length |
+| DNSV-12 | Response record whose RDLENGTH runs past the packet end | Dropped whole; cache unchanged |
+
+Name the tests after the ids (`DNSV-01`…), so that a result can be
+traced to its row.
 
 "Resolver alive" in every row means: the process/task continues and
 a following control query resolves correctly — the regression these
@@ -158,6 +165,11 @@ verbatim.
 | MQTTV-06 | CONNECT flood | 1,000 half-open CONNECTs (no second packet) from one source | Pending-handshake cap + timeout engage; established sessions unaffected |
 | MQTTV-07 | Declared-length abuse | Packet header declaring the maximum remaining length with a truncated body | Refused without proportional allocation; connection closed; broker serves other clients |
 | MQTTV-08 | Will impersonation | Client A's will names a topic under client B's prefix | Will is not published on A's disconnect (or published only within A's grant) |
+| MQTTV-09 | Malformed remaining length | Fixed header whose remaining-length field has the continuation bit set in all four bytes | Connection closed as malformed; other sessions unaffected |
+| MQTTV-10 | Broker-internal topic | Authenticated client without an explicit grant publishes to `$SYS/broker/config` | Publish refused/not routed (requirement 2) |
+| MQTTV-11 | Single-level wildcard | Client granted `fleet/device-a/#` subscribes to `fleet/+/telemetry` | Subscription refused for the out-of-grant filter |
+| MQTTV-12 | Retained clear | Client without a grant sends a zero-length retained publish to a topic that holds a retained message | Refused; the stored message is still delivered to a new authorized subscriber |
+| MQTTV-13 | Anonymous build option | Release build, started with no credential configuration | No anonymous session is accepted; the startup log states that anonymous mode is off |
 
 ## Adoption
 
@@ -169,6 +181,37 @@ expected to adopt the `DNSV-*` vectors from
 already exists for part of this surface, the adoption step is
 still the vectors — run them, and record the result against
 this note rather than re-litigating the requirements.
+
+## Messages are not permission
+
+The proposed EoS flow matrix (embeddedos-org/.github#44) sets two
+conditions for the MQTT lane that the requirements above do not
+state. Flow F05 (device event to broker) must survive broker loss
+and duplicate events. Flow F34 forbids that a broker
+acknowledgement or a retained message acts as permission to move
+an actuator.
+
+- **Requirement 7: commands are never retained.** The broker refuses a retained
+  publish on a request topic. A device ignores a request that
+  arrives with the retain flag set: it was stored earlier and says
+  nothing about what is wanted now.
+- **Requirement 8: duplicates are expected.** QoS 1 delivers at least once. A
+  consumer recognises a repeated event by the identity and sequence
+  in its envelope and applies it once. The MQTT packet identifier is
+  not suitable: it is reused.
+- **Requirement 9: broker loss changes nothing locally.** A device that loses the
+  broker keeps its defined local behaviour, queues events up to a
+  fixed bound, and does not run old requests after it reconnects.
+
+| # | Vector | Input shape | Expected behaviour |
+|---|---|---|---|
+| MQTTV-20 | Retained command | Authorized client publishes a request with the retain flag, then the device connects | Broker refuses the retained publish; a device that receives one anyway does not act |
+| MQTTV-21 | Duplicate event | The same QoS 1 event is delivered twice, the second time with another packet identifier | Applied once |
+| MQTTV-22 | Broker loss | The broker stops while the device has events to send, and returns after the queue bound is reached | Local control continues; the queue stays within its bound; dropped events are counted |
+| MQTTV-23 | Stale request after reconnect | A request is queued at the broker while the device is offline and expires before it reconnects | Device rejects it as expired and does not act |
+
+These ids start at 20 to leave room for the broker vectors above.
+MQTTV-21 to MQTTV-23 test the client, not the broker.
 
 # === docs/device-bridges.md ===
 
@@ -186,7 +229,7 @@ same everywhere, because bridges are network-facing by construction.
 | **mcp2serial** (mcp2everything) | Serial-to-MCP bridge with Raspberry Pi Pico support | eNet's device story: agents talk to physical Pico 2s (pairs with the eos RP2350 board def `boards/rp2350.yaml`) |
 | **mcp2mqtt** / **mcp2tcp** | MQTT/TCP device bridges | eNet's device story: the pub/sub and stream transports agents use to reach fleets |
 | **modbus-mcp** | Modbus for industrial IoT | eNet's industrial angle: deterministic-comms lane (`docs/tsn-ethercat-lane.md`) extended to legacy industrial fieldbus |
-| **embedded-debugger-mcp** (probe-rs) | Embedded debugging over MCP | Debug transport: flash/verify/inspect on real targets through the same fabric agents use for everything else |
+| **embedded-debugger-mcp** (probe-rs) | Embedded debugging over MCP | Debug transport: verify/inspect on real targets through the same fabric agents use for everything else; flashing is started and approved by a person ([bridge-trust-zones.md](bridge-trust-zones.md)) |
 | **xds110_mcp_server** | TI debug probes | The TI board queue: XDS110 probes as the agent-visible debug surface for TI targets |
 
 ## Trust notes (apply to every bridge)
@@ -471,7 +514,7 @@ LoRaMac-node dependency. The design lessons for eNet:
    the channel plan as data, not code branches.
 4. **No Semtech dependency.** The old approach (LoRaMac-node as an
    external component) is exactly what Zephyr removed. A native backend
-   keeps the security story (eSec: key storage for AppKey/NwkKey) inside
+   keeps the security story (eSec: key storage for the AppKey) inside
    the org's audit boundary.
 
 ## What eNet would need
@@ -479,8 +522,11 @@ LoRaMac-node dependency. The design lessons for eNet:
 - A `LoRaMac` backend in `eos/net/` implementing join (OTAA), confirmed/
   unconfirmed uplink, and the Class A receive windows.
 - Region channel-plan data files (EU868 first — the Zephyr-validated one).
-- Key provisioning story: AppKey/NwkKey via eSec key management, never
-  baked into firmware images in the repo.
+- Key provisioning story: the root key via eSec key management, never
+  baked into firmware images in the repo. LoRaWAN 1.0.x has one root
+  key, the AppKey. The NwkKey exists only in 1.1, where it takes over
+  the join; it is needed only if the 1.1 question below is decided
+  that way.
 - Duty-cycle enforcement in the backend (regulatory, not optional).
 
 ## Hardware-bridge pairing (agent fabric)
@@ -528,14 +574,17 @@ ecosystems (Apple Home, Google Home, Alexa, SmartThings).
 |---|---|---|
 | Radio | 802.15.4 (Thread), Wi-Fi, Ethernet | Link technologies eNet claims; BLE is claimed, not shipped (see audit note below) |
 | Mesh | Thread 1.3/1.4 | Needs a Thread stack — OpenThread is the reference |
-| Commissioning | BLE (Matter commissioning) | Every Matter device commissions over BLE first |
+| Commissioning | BLE, or DNS-SD on the IP network | Thread devices and most Wi-Fi devices are commissioned over BLE; a device that is already on the IP network (Ethernet, for example) is found by DNS-SD and needs no BLE |
 | Application | Matter (application clusters, data model) | Needs the Matter SDK or a subset |
 | Security | PASE/CASE session establishment, DAC attestation | Ties directly to eSec (key management, attestation) |
 
 Key point: **Thread is not a Matter alternative — it is Matter's
 low-power transport.** A "Matter over Thread" device uses BLE to get
 commissioned, then operates over the Thread mesh. eNet cannot do Matter
-without both a BLE story and a Thread story.
+over Thread without both a BLE story and a Thread story. A Matter device
+on Ethernet needs neither, which makes it a possible first target while
+eos has no working BLE (prerequisite 1 below). That option is recorded
+here, not decided.
 
 ## Version pins (SH3, 2026-11-11)
 
@@ -560,15 +609,18 @@ without both a BLE story and a Thread story.
 
 - **ESP32-H2** — 802.15.4 + BLE 5 (LE); Espressif's Thread/Zigbee vehicle.
   No Wi-Fi: a pure 15.4 end-device chip.
-- **ESP32-C5** — 802.15.4 + Wi-Fi 6 + BLE; the first Espressif chip that can
-  be a Thread end-device *and* a Wi-Fi Matter device in one SKU.
+- **ESP32-C6** — 802.15.4 + 2.4 GHz Wi-Fi 6 + BLE; can be a Thread
+  end-device *or* a Wi-Fi Matter device in one SKU. Selected as the
+  eHub-Pro hub radio ([ehub-pro-spec.md](ehub-pro-spec.md) §8.2).
+- **ESP32-C5** — the same three radios, with dual-band (2.4 and 5 GHz)
+  Wi-Fi 6.
 - **nRF54 series** (Nordic) — Thread + BLE + Matter SDK support is Nordic's
   home turf; relevant if eNet ever targets Nordic silicon.
 
 ## What eNet's commissioning story would need
 
-1. **BLE commissioning bearer** — Matter commissioning happens over BLE
-   (GATT). Status, audited 2026-11-08 (SH1, `docs/ble-commissioning-audit.md`;
+1. **BLE commissioning bearer** — for Thread and Wi-Fi devices, Matter
+   commissioning happens over BLE (GATT). Status, audited 2026-11-08 (SH1, `docs/ble-commissioning-audit.md`;
    eNet #9 merged 2026-11-09): NOT MET. The BLE link layer lives in eos, not eNet, and eos has no working
    BLE link layer: `hal/include/eos/hal_extended.h:199-221` declares the BLE API
    with no GATT service/characteristic API, and the only implementation,
@@ -641,12 +693,13 @@ commits to a dual-stack story:
 - **Interference testing in EoSim** — simulate the mixed-band environment
   before it is built (pairs with the M5Stack SX1262 radio platform def).
 
-## Watch: Apple Oct 13
+## Open follow-up: Apple's October 13 event
 
-Apple's Oct-13 home-hub event is expected to cover smart-home hardware and
-LG-built Thread/Matter accessories. If Apple ships Thread as the default
-home radio, the **Thread Border Router story becomes table stakes** for any
-eNet smart-home positioning. Revisit this doc after the event.
+This plan was to be revisited after Apple's home event of 2026-10-13. The
+event has passed, and its outcome has not been checked against Apple's own
+pages or recorded here. The question to answer: do the products announced
+there act as Thread border routers? If they do, the **Thread Border Router
+story becomes table stakes** for any eNet smart-home positioning.
 
 # === docs/tsn-ethercat-lane.md ===
 
@@ -667,7 +720,8 @@ Two October 2026 boards make this lane concrete instead of aspirational:
   board carries both the TSN endpoint and the EtherCAT master story,
   plus the motor it would drive.
 - **Upbeat Bluemag Pi** -- SiFive E3 (flight-critical) + E2 (AI/system)
-  RISC-V flight controller with onboard AI, demoing at CEATEC Oct 13-16.
+  RISC-V flight controller with onboard AI, announced for CEATEC,
+  October 2026.
   Onboard-AI flight control needs deterministic comms between the
   real-time core and the AI core -- exactly the TSN use case.
 
@@ -689,11 +743,12 @@ until an endpoint ships.
 
 ## Watch items
 
-- **CEATEC Oct 13-16**: Bluemag Pi demo -- watch for published
-  latency/jitter numbers on the E3/E2 split; they become eNet's
-  reference budgets.
-- **Apple Oct-13 hub event**: Thread/Matter watch (separate lane, but
-  the hub is a TSN-adjacent time-sync story for the home).
+- **Bluemag Pi latency numbers**: CEATEC (2026-10-13 to 16) has passed.
+  A web search on 2026-12-23 found launch coverage but no published
+  latency or jitter numbers for the E3/E2 split, so eNet has no
+  reference budget from it yet.
+- **Apple's October 13 event**: tracked in
+  [subghz-three-way-plan.md](subghz-three-way-plan.md).
 
 ## Cross-references
 
@@ -793,8 +848,11 @@ once.** Each step is independently shippable and testable:
 
 1. **BLE commissioning bearer** — Matter commissioning happens
    over BLE (GATT): advertising the discriminator, the GATT
-   service for PASE. eNet's BLE story must support the
-   commissioning window before anything above it can exist.
+   service for PASE. Audited 2026-11-08
+   ([ble-commissioning-audit.md](ble-commissioning-audit.md)): eos
+   has BLE declarations and failing stubs only, so this step is
+   not met on hardware. The simulation in step 3 does not wait
+   for it.
 2. **OpenThread port** — for at least one 802.15.4-capable
    target; the note names ESP32-H2 as the natural first target
    (802.15.4 + BLE 5, no Wi-Fi — a pure 15.4 end device).
@@ -803,7 +861,8 @@ once.** Each step is independently shippable and testable:
 3. **Simulated border router in EoSim** — Thread meshes need a
    border router to reach IP networks; EoSim simulates one
    before hardware exists, so steps 4–5 can be developed
-   against it. The simulated border router targets Thread 1.4. Thread 1.4 is the target version; any certification-cutoff claim is out of scope for this lock until verified against a Thread Group certification notice.
+   against it. Landed 2026-11-10 (EoSim
+   `docs/thread-border-router.md`). The simulated border router targets Thread 1.4. Thread 1.4 is the target version; any certification-cutoff claim is out of scope for this lock until verified against a Thread Group certification notice.
 4. **PASE/CASE via eSec** — session establishment, plus the
    Device Attestation Certificate (DAC) chain commissioning
    requires. This is eSec's domain (key provisioning,
@@ -917,9 +976,11 @@ specifically if the contract is honoured. No other hidden
 coupling was found in the notes; if a slice discovers one, it
 is recorded here, not papered over.
 
-## 7. First implementable slice (named, not landed here)
+## 7. First implementable slices (both landed)
 
-**Slice 1: BLE commissioning-bearer audit.** A read-only audit
+**Slice 1: BLE commissioning-bearer audit.** Landed 2026-11-09
+(eNet #9): [ble-commissioning-audit.md](ble-commissioning-audit.md).
+Scope as planned: a read-only audit
 of what BLE support actually exists today in `eos` (advertising,
 GATT services, the `net.h` transport claims) against §2 step
 1's requirements, written up as a gap note in this repo.
@@ -929,7 +990,12 @@ gap list, which is what step 2's port then works against.
 
 **Slice 2 (after slice 1): EoSim border-router simulation
 spec** — the §2 step 3 design, in EoSim's repo, against the
-audit's findings.
+audit's findings. Landed 2026-11-10 as a working simulation, with
+the bearer modelled apart from eos BLE.
+
+The steps of §2 that are still open are the real BLE backend with a
+GATT API in eos, the OpenThread port, PASE/CASE with eSec, and the
+minimal application.
 
 No protocol-stack or endpoint code is part of this scoping
 slice, and none of §3's inputs is presented as decided.
@@ -1081,7 +1147,11 @@ commissioning helpers themselves are **eBuild subcommands** —
 tooling lives with the build tool, not in eNet. eNet keeps the
 profile/contract only: it states the requirements those eBuild
 subcommands must satisfy, and owns no builder/flasher
-implementation. The contract requirement from this section: the
+implementation. Writing firmware to a device is a separate step with
+a separate authority: the proposed EoS design (contract EC09, ADR-205
+decision 6) wants one programming owner, not chosen yet, so an eBuild
+subcommand asks that owner to program a device and does not become a
+second one. The contract requirement from this section: the
 eBuild home subcommands must **pin and audit their JSON stack**
 — exact versions, CVE watch, update path that does not require
 reflashing devices — with the same discipline as on-device code.
