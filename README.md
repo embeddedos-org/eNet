@@ -74,6 +74,9 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
   test vectors for any EoS component that accepts MQTT connections
 - [MQTT topics, envelope and results](docs/mqtt-topics-and-results.md): what
   the EoS design assigns to the MQTT lane
+- [MQTT 5 broker-negotiation gate](docs/mqtt5-broker-negotiation-gate.md):
+  broker capability declaration and CONN5 acceptance vectors
+  (`harness/mqtt5_gate.py` reference model)
 - [BLE commissioning-bearer audit](docs/ble-commissioning-audit.md): audit of
   the eos BLE stack and the decision that followed
 

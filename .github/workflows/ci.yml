@@ -82,3 +82,5 @@ jobs:
         run: python3 ci/check_docs.py
       - name: Unit tests for the docs check
         run: python3 -m unittest discover -s ci -p 'test_*.py'
+      - name: CONN5 MQTT 5 gate harness vectors (reference model)
+        run: python3 -m unittest discover -s harness -p 'test_*.py'
