@@ -25,6 +25,7 @@ evaluations and trial plans, and radio/fieldbus studies.
 - [The deterministic-comms lane: TSN + EtherCAT](docs/tsn-ethercat-lane.md)
 - [Home-systems plan — protocols and platforms, sequenced](docs/home-systems-plan.md)
 - [eNet home profile — design assumptions (HM1)](docs/home-profile.md)
+- [Home-stack version pins — Matter 1.6.1 / SDK v1.6.1.0 / Thread 1.4 target contract, 1.7 draft-only](docs/home-stack-version-pins.md)
 
 ## Machine-readable
 

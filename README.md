@@ -94,6 +94,7 @@ Design notes, requirements, evaluations and studies, all under `docs/`:
 **Home systems and the eHub-Pro hub**
 
 - [Home-systems plan](docs/home-systems-plan.md)
+- [Home-stack version pins: Matter 1.6.1 / SDK v1.6.1.0 / Thread 1.4 target contract](docs/home-stack-version-pins.md)
 - [Home profile: design assumptions](docs/home-profile.md)
 - [eHub-Pro use-case specification](docs/ehub-pro-spec.md)
 - [eHub-Pro hub-radio bring-up contract](docs/ehub-pro-c6-radio-bringup.md)
