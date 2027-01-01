@@ -14,7 +14,7 @@ consumption step, not done here. This note does not clear the
 eos #268 MQTT hold and adds no MQTT code to eos.
 
 Forcing event: Home Assistant 2027.1 (beta reported 2026-12-30,
-stable expected ~2026-01-06; MQTT 5-only broker connections are
+stable expected ~2027-01-06; MQTT 5-only broker connections are
 secondary-convergent reporting, not a first-party-verified fact at
 writing). The gate is written so that, if that lands, an
 incompatible broker fails loudly at declaration/connect time —
@@ -46,12 +46,24 @@ Rules:
    MQTT 3.1.1 connect on the device leg; their presence never
    downgrades, substitutes for, or masks the HA-facing leg.
    Dual-version coexistence (HA leg on 5, device leg on 3.1.1,
-   one broker) is a supported shape, not a fallback.
-3. **Undeclared means not deployable.** No declaration, a missing
-   field, or `retained_discovery` false / empty
-   `discovery_prefix` all evaluate to not-deployable with a named
-   state (below). Capability is never inferred from a successful
-   TCP connection or a 3.1.1 CONNACK.
+   one broker) is a contract shape, not a fallback.
+3. **Undeclared or malformed means not deployable.** No
+   declaration evaluates to `undeclared_not_deployable`;
+   `retained_discovery` false or an empty/blank `discovery_prefix`
+   evaluates to `retained_discovery_not_declared`. Shape is
+   validated before any semantic check, and a malformed
+   declaration evaluates to
+   `malformed_declaration_not_deployable`, never `ready`:
+   `broker_id` must be a non-empty string;
+   `ha_facing_versions` and `device_leg_versions` must be
+   sequences of non-empty version strings (a bare string such as
+   `"15"` is malformed, never substring-matched), with
+   `device_leg_versions` declaring at least one version;
+   `retained_discovery` must be a boolean; `discovery_prefix`
+   must be a string. Version membership is exact: only the entry
+   `"5"` declares MQTT 5 — `"15"` and `"5.0"` do not. Capability
+   is never inferred from a successful TCP connection or a 3.1.1
+   CONNACK.
 4. **Retained discovery is part of the declaration**, because
    discovery that evaporates on restart or HA upgrade recreates
    entities and breaks automations (the HM4 identity-preservation
@@ -66,18 +78,25 @@ MCP status surface later) can act on; there is no silent path.
 |---|---|---|
 | `ready` | Declaration satisfies §1. | Deployable. |
 | `undeclared_not_deployable` | No declaration supplied. | Refuse deployment; alarm names the missing declaration. |
+| `malformed_declaration_not_deployable` | Declaration fails §1 rule 3 shape validation (empty `broker_id`, version fields not sequences of version strings, empty `device_leg_versions`, non-boolean `retained_discovery`, non-string `discovery_prefix`). | Refuse deployment; alarm names each malformed field; never `ready`. |
 | `mqtt5_not_declared_ha_leg` | HA-facing leg lacks MQTT 5 (e.g. 3.1.1-only broker). | Refuse deployment; alarm names the repair (enable/upgrade broker MQTT 5, or choose another broker). |
-| `retained_discovery_not_declared` | Retained discovery absent or no discovery prefix. | Refuse deployment; alarm names the repair. |
+| `retained_discovery_not_declared` | `retained_discovery` false, or `discovery_prefix` empty/blank. | Refuse deployment; alarm names the repair. |
+| `device_leg_version_not_declared` | Device leg negotiated a version not in the declared `device_leg_versions`. | Refuse deployment; alarm names the negotiated version and the declared set. |
 | `mqtt5_connect_refused` | Broker refused the MQTT 5 CONNECT (CONNACK refusal / disconnect). | Raise the named repair/alarm, retry with bounded backoff (below), and **never silently fall back to 3.1.1** on the HA-facing leg. |
-| `mqtt5_downgrade_detected` | A session negotiated as MQTT 5 later presents as 3.1.1 (reconnect, broker restart with changed config, middlebox). | Alarm immediately; the session is not treated as healthy; no silent continuation at 3.1.1. |
-| `discovery_not_surviving` | Retained discovery present before a restart/HA upgrade is missing or changed after. | Alarm naming the missing/changed discovery topics; do not silently re-create entities under new identities. |
+| `mqtt5_downgrade_detected` | Any HA-facing session-history entry is not MQTT 5 — a session negotiated as MQTT 5 later presents as 3.1.1 (reconnect, broker restart with changed config, middlebox), or a non-5 entry precedes the first 5. A history with no 5 entry at all is `mqtt5_not_declared_ha_leg`. | Alarm immediately; the session is not treated as healthy; no silent continuation at 3.1.1. |
+| `discovery_not_surviving` | Retained discovery after a restart/HA upgrade is not the identical topic set with identical payloads as before: a topic is missing, changed, or **added** — or the before snapshot is empty, which proves nothing. | Alarm naming the missing/changed/added discovery topics; do not silently re-create entities under new identities. |
 
-Bounded retry for `mqtt5_connect_refused`: at most 5 attempts,
-exponential backoff starting at 5 s, doubling, capped at 300 s,
-then stop and leave the alarm standing for a human. A refused
-CONNECT is a configuration fact, not a transient to storm
-against; retrying forever, or retrying as 3.1.1, are both
-contract violations.
+Bounded retry for `mqtt5_connect_refused`: at most 5 CONNECT
+attempts in total. Refusals of attempts 1–4 schedule the next
+attempt after exactly 5 s, 10 s, 20 s, and 40 s respectively
+(exponential backoff from 5 s, doubling); refusal of the 5th
+attempt stops — no 6th connect is scheduled — and leaves the
+alarm standing for a human. The 300 s cap is a hard ceiling on
+any single wait; the current schedule's longest wait (40 s)
+stays below it, so the cap binds only if the base or attempt
+bound is ever raised. A refused CONNECT is a configuration
+fact, not a transient to storm against; retrying forever, or
+retrying as 3.1.1, are both contract violations.
 
 ## 3. Acceptance vectors
 
@@ -90,12 +109,19 @@ real broker + HA by HM2/EoSim before any support claim.
 | CONN5-V1 | 3.1.1-only broker | Declaration with `ha_facing_versions=["3.1.1"]`; MQTT 5 CONNECT refused | Not deployable (`mqtt5_not_declared_ha_leg`); refused CONNECT yields `mqtt5_connect_refused` alarm, bounded retry plan, `fallback_allowed=false` |
 | CONN5-V2 | Dual-version coexistence | Declaration `ha_facing_versions=["5"]`, `device_leg_versions=["3.1.1"]`, retained discovery declared; HA leg negotiates 5, device leg 3.1.1 | `ready`; both legs accepted on their own terms; retained discovery intact |
 | CONN5-V3 | Mid-session downgrade | Session history negotiates `5`, then a later (re)connect presents `3.1.1` on the HA-facing leg | `mqtt5_downgrade_detected` alarm; session not healthy; no silent 3.1.1 continuation |
-| CONN5-V4 | Discovery survival | Retained discovery snapshot before broker restart / HA 2026.12.4 → 2027.1-beta upgrade, snapshot after | Identical discovery topic set and payloads: pass. Any missing/changed topic: `discovery_not_surviving` alarm naming it |
+| CONN5-V4 | Discovery survival | Retained discovery snapshot before broker restart / HA 2026.12.4 → 2027.1-beta upgrade, snapshot after | Identical discovery topic set and payloads: pass. Any missing, changed, or added topic, or an empty before snapshot: `discovery_not_surviving` alarm naming it |
 
 Negative cases covered alongside the vectors: undeclared broker
-(not deployable), retained discovery not declared (not
-deployable), retry exhaustion after the attempt bound (alarm
-stands, no further attempts, still no fallback).
+(not deployable), malformed declaration (not deployable, never
+`ready` — including bare-string version fields and `"15"` /
+`"5.0"` entries, which do not declare MQTT 5), retained
+discovery not declared (not deployable), undeclared device-leg
+version (`device_leg_version_not_declared`), added discovery
+topic and empty before snapshot (`discovery_not_surviving`),
+non-5 HA-leg history entry before the first 5
+(`mqtt5_downgrade_detected`), and retry exhaustion at the
+5-attempt bound (alarm stands, no 6th connect scheduled, still
+no fallback).
 
 ## 4. Adoption
 
